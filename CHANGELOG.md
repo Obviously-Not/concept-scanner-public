@@ -4,6 +4,20 @@ All notable changes to concept-scanner are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases are the
 `v*` tags in this repository.
 
+## [5.0.1] - 2026-12-07
+
+### Fixed
+
+- **A remote scan whose endpoint refuses every discovery request as unauthenticated says so, and names the key.**
+  Its error names the HTTP 401 and says whether the run found an API key for the endpoint or the endpoint refused
+  the one it sent, and its first step saves a key for that endpoint (`init --with-key`). It said only that every
+  batch failed during discovery, and offered a re-run with `--verbose`. Any command whose error carries an
+  endpoint's 401 is offered the same step.
+- **`review --help`'s `--set` examples use ids a scan produces** (`001-adaptive-routing`, and
+  `b001-audited-write-with-replay-recovery` for a combination); they showed a form no scan produces, which
+  `review` refused.
+- **A scan's starting log line no longer names Ollama** when the scan runs on a remote provider.
+
 ## [5.0.0] - 2026-12-07
 
 ### Added
