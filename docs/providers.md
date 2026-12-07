@@ -1,14 +1,15 @@
 # Providers
 
-concept-scanner runs against **local Ollama** (the default) or **any OpenAI-compatible endpoint**. You bring the backend; no endpoint or key is baked in.
+concept-scanner runs against **local Ollama** (the default), **a provider by name** (`openrouter`, `openai` or `anthropic`), or **any OpenAI-compatible endpoint**. You bring the backend and the key; no key is baked in.
 
 ## Selecting a provider
 
 - `--provider ollama` (default): local Ollama. `--ollama-host` sets the host (default `http://localhost:11434`). Your code never leaves your machine.
-- `--provider openai-compatible`: a remote endpoint. Set `--base-url` to the endpoint's `/v1` URL. `--primary-model` is optional on OpenRouter, where it defaults to `deepseek/deepseek-v4-flash` (the measured best-value model on cost per distinctive concept). On any other endpoint, pass it (or save one with `init --model`): the scan does not guess a model that catalog may not have, and stops to ask before it sends anything. **Your source is sent to that endpoint** (the tool prints a notice when a remote provider is selected).
+- `--provider openrouter`, `--provider openai` or `--provider anthropic`: that provider at its own address, with no `--base-url` (give one only to reach it at another address, a gateway in front of it). Each reads its own catalog before the first call, so the model must be one it lists, and each is priced from this program's list of prices (below). `anthropic` is spoken to in **Anthropic's own API**, not its OpenAI-compatible one: every call sends its JSON Schema (adapted to what that API takes), no temperature (current Claude models refuse one, so a model answers at its own sampling and `models.json` says so), and no thinking setting (each model's own default, which can think inside the output budget). An `--provider openai-compatible` choice at one of these addresses is read as that provider, and the run says so.
+- `--provider openai-compatible`: any other remote endpoint. Set `--base-url` to the endpoint's `/v1` URL. `--primary-model` is optional on OpenRouter, where it defaults to `qwen/qwen3-coder-30b-a3b-instruct`, the cloud build of the local default `qwen3-coder:30b`, so a remote scan with no model named uses the model a local scan uses. On any other endpoint, pass it (or save one with `init --model`): the scan does not guess a model that catalog may not have, and stops to ask before it sends anything. **Your source is sent to that endpoint** (the tool prints a notice when a remote provider is selected).
 - **Saved once, used everywhere.** `concept-scanner init --provider openai-compatible --base-url <url> --model <id>` saves the provider, endpoint and model to `~/.concept-scanner/settings.json`, and every command that calls a model uses them when its own flags name no provider, so `concept-scanner scan .` from any terminal, or an agent's call, runs on them with nothing passed. The run says it is using the saved provider. A flag wins for that run: `--provider ollama` runs locally, and another `--base-url` does not inherit the saved model. `init --profile <key>` (or picking a profile in `init`) switches back to local Ollama. `--ollama-host` given to `init` is saved too.
 
-The API key comes from the **environment first, then from a key you saved** (never a flag, which would leak into shell history and CI logs). Save one once with `concept-scanner init --with-key`: it reads the key from stdin (hidden at a terminal; piped, as in `printf '%s' "$KEY" | concept-scanner init --with-key`, otherwise), saves it in `~/.concept-scanner/credentials.json` (readable only by you) for the exact host of your saved endpoint, and every command uses it for that host and no other. `init --remove-key` removes it (with `--base-url <url>`, the key saved for that endpoint instead, leaving the saved provider as it is), and `init --json` shows which hosts have one, by their last four characters, each with the command that removes it. Selection is **matched to the endpoint host** so one exported key can't leak to a different vendor: a vendor key is used only when the base-URL host is that vendor's (`OPENROUTER_API_KEY` for an `openrouter.ai` host, `OPENAI_API_KEY` for an `openai.com` host). For any other host (a self-hosted gateway, Groq, a private proxy) set the generic `CONCEPT_SCANNER_API_KEY`; a vendor key is never sent to a host it doesn't match. Keyless endpoints (for example a local Ollama `/v1`) need no key. A key is never part of the address either: a `--base-url` whose query string carries `key=`, `api_key=`, `access_token=`, `sig=` or a similar parameter is refused before anything is sent or saved, naming the parameter and never its value; parameters such as Azure's `api-version` are kept.
+The API key comes from the **environment first, then from a key you saved** (never a flag, which would leak into shell history and CI logs). Save one once with `concept-scanner init --with-key`: it reads the key from stdin (hidden at a terminal; piped, as in `printf '%s' "$KEY" | concept-scanner init --with-key`, otherwise), saves it in `~/.concept-scanner/credentials.json` (readable only by you) for the exact host of your saved endpoint, and every command uses it for that host and no other. `init --remove-key` removes it (with `--base-url <url>`, the key saved for that endpoint instead, leaving the saved provider as it is), and `init --json` shows which hosts have one, by their last four characters, each with the command that removes it. Selection is **matched to the endpoint host** so one exported key can't leak to a different vendor: a vendor key is used only when the base-URL host is that vendor's (`OPENROUTER_API_KEY` for an `openrouter.ai` host, `OPENAI_API_KEY` for an `openai.com` host, `ANTHROPIC_API_KEY` for an `anthropic.com` host). For any other host (a self-hosted gateway, Groq, a private proxy) set the generic `CONCEPT_SCANNER_API_KEY`; a vendor key is never sent to a host it doesn't match. Keyless endpoints (for example a local Ollama `/v1`) need no key. A key is never part of the address either: a `--base-url` whose query string carries `key=`, `api_key=`, `access_token=`, `sig=` or a similar parameter is refused before anything is sent or saved, naming the parameter and never its value; parameters such as Azure's `api-version` are kept.
 
 **A local `.env.local` during development.** If a file named `.env.local` sits in the directory you run the scanner from, it is read at startup and may supply the scanner's own `CS_*` / `CONCEPT_SCANNER_*` settings in your environment's place, **except any API key and anything that steers what a key is spent on or where a run's data goes**: `DATA_DIR`, `CS_EXTRACT_MODEL`, `CS_TWO_PHASE`, `CS_SEMANTIC_BATCHING`, `CS_REMOTE_CONTEXT_CAP`, `CS_RECORD_EXAMPLES`, `CONCEPT_SCANNER_TESTS`, every `CS_BUDGET_*`, every `BUDGET_*` spend ceiling and `CS_REMOTE_EXTRA_BODY`. Set those in your real environment. A real environment variable always wins over the file. (`OLLAMA_HOST` is not read: point at another local server with `--ollama-host`.) Two rules keep it to the case it exists for:
 
@@ -25,8 +26,9 @@ On an interactive first run with no `--provider` (and no saved config), the scan
 
 | Target | `--base-url` | `--primary-model` example |
 |---|---|---|
-| OpenRouter | `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-5`, `openai/gpt-5.6-terra`, `deepseek/deepseek-v4-pro` |
-| OpenAI direct | `https://api.openai.com/v1` | a current GPT model id (for example `gpt-5.6`) |
+| OpenRouter (`--provider openrouter`) | its own, `https://openrouter.ai/api/v1` | `anthropic/claude-sonnet-5`, `openai/gpt-5.6-terra`, `deepseek/deepseek-v4-pro` |
+| OpenAI direct (`--provider openai`) | its own, `https://api.openai.com/v1` | a current GPT model id (for example `gpt-5.6`) |
+| Anthropic direct (`--provider anthropic`, Anthropic's own API) | its own, `https://api.anthropic.com/v1` | `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-haiku-5-5` |
 | Local Ollama (OpenAI mode, run on Ollama's own API) | `http://localhost:11434/v1` | `qwen3-coder:30b` |
 | Azure / Groq / other | that provider's `/v1` URL | that provider's model id |
 
@@ -45,7 +47,9 @@ was loaded with. This tool sizes a run for 32k tokens. So:
   vLLM, from its model list, on this machine or elsewhere), and otherwise
   measured with three prompts per model (two short, one the size of the window,
   which a large model can take several minutes to read; the run waits once, up
-  to ten minutes a prompt). A refusal that names the server's window, as
+  to ten minutes a prompt), and a fourth where the server cut the long one, to
+  confirm the window the cut implies; a cut the fourth does not confirm leaves
+  the window unmeasured, and the run asks for it. A refusal that names the server's window, as
   llama.cpp's and vLLM's do, counts as a measurement of it. A smaller window is the one every
   stage is sized for, down to 8,192 tokens; below that the run is refused with
   the steps that fix it. Load the model with a context of at least 32k tokens to
@@ -79,7 +83,7 @@ this machine, Ollama or not, it sends one at a time by default.
 # Local Ollama (default), fully private:
 concept-scanner scan ./my-project
 
-# OpenRouter (default model: deepseek/deepseek-v4-flash):
+# OpenRouter (default model: qwen/qwen3-coder-30b-a3b-instruct):
 export OPENROUTER_API_KEY=sk-...
 concept-scanner scan ./my-project \
   --provider openai-compatible \
@@ -116,40 +120,47 @@ The scan runs a discovery pass (Pass 1) and a validation/classification pass
 the validation model. On a remote provider whose catalog the model registry
 lists them for (OpenRouter, today), both have defaults:
 
-- **Primary** defaults to the measured best-value model (see `concept-scanner
-  models --cloud`).
-- **Secondary** defaults to a model validated to complete Pass 2 classification
-  reliably on OpenRouter. This is intentionally a DIFFERENT model than the
+- **Primary** defaults to the cloud build of the local default model (see
+  `concept-scanner models --cloud`).
+- **Secondary** defaults to the cloud build of the local grader
+  (`openai/gpt-oss-20b` on OpenRouter), benched completing Pass 2
+  classification there. This is intentionally a DIFFERENT model than the
   primary so the scan does not grade its own output.
 - **On any other catalog** neither has a default: the scan stops before any
   model call and asks for `--primary-model` and `--secondary-model`, rather
   than send every call for a model that catalog does not have. The pre-flight
-  check covers both defaults.
+  check covers both defaults. Save both once, and every scan, every command
+  and the window use them:
+  `concept-scanner init --provider anthropic --model <id> --secondary-model <id>`
+  (or `--provider openai`, or `openai-compatible` with its `--base-url`).
+  `concept-scanner models` says what a scan on the saved provider runs, or
+  which model it still needs.
 
 - **Drafting** (`--draft-model`) defaults, on an **off-machine** endpoint whose
-  catalog the model registry lists it in, to a PAID model that is not your
-  primary: `anthropic/claude-sonnet-5` on OpenRouter, `claude-sonnet-5` on
-  Anthropic's own endpoint. On any other catalog it is your primary. The scan
+  catalog the model registry lists it in, to the cloud build of the local
+  default: `qwen/qwen3-coder-30b-a3b-instruct` on OpenRouter. On any other
+  catalog, Anthropic's own API (`--provider anthropic`) included, it is your
+  primary. The scan
   prints which model drafts and why, and the pre-flight check covers it.
   Everywhere else it defaults to your primary model, and that includes a
   LOOPBACK `--base-url` under `--provider openai-compatible` (LM Studio,
   llama.cpp, vLLM, Ollama's own `/v1`): those serve local model names and have
-  never heard of the paid default, so asking for it would fail on every
+  never heard of the default, so asking for it would fail on every
   concept.
 
 **What the drafting model is spent on, because it is more than its name
 suggests.** It is not only Pass 3 and Pass 5. It is read by
 **characterization, which is one call per concept**, by locating files, by
 test-evidence extraction, by Pass 3 (combinations) and by Pass 5 (patterns). So on a remote provider a scan that
-names a cheap `--primary-model` and no `--draft-model` still sends the bulk of
-its calls to the paid default above. Pass `--draft-model` to choose it yourself,
+names another `--primary-model` and no `--draft-model` still sends the bulk of
+its calls to the default drafting model above. Pass `--draft-model` to choose it yourself,
 or pass your primary's id to keep everything on one model:
 
 ```bash
 concept-scanner scan . --provider openai-compatible \
   --base-url https://openrouter.ai/api/v1 \
   --primary-model deepseek/deepseek-v4-pro \
-  --draft-model deepseek/deepseek-v4-pro        # else drafting is the paid default
+  --draft-model deepseek/deepseek-v4-pro        # else drafting is the default drafting model
 ```
 
 Until 2026-10-06 four `--draft-model` help strings said the default was "same
@@ -168,17 +179,62 @@ save a multi-model profile) plus an optional `--merge-model`, which runs both
 merges. A `--multi-model` run with no resolvable secondary now
 errors rather than quietly falling back to a single model.
 
+### The checking model (`--check-model`)
+
+Every scan names a **checking model**, which reads what the other models wrote
+and decides what it says. It must be made by **another maker** than every
+model that writes the scan's text (the primary, the drafting model, a
+multi-model scan's second model, and the merge and extraction models when they
+run). A single-model scan's grader writes only a classification, so it is not a
+writer, and it is the default checker when its maker differs; otherwise the
+default is the first model the model registry lists on the checking endpoint
+that is another maker's. A model's maker is its vendor; a distilled model is its
+base's.
+
+A scan with no checker of another maker **refuses to start**, before anything
+is read or sent, and says which models share a maker and what to configure.
+That is the usual case on an endpoint that serves one maker's models (a
+vendor's own API): name a second provider for the checker.
+
+```bash
+concept-scanner scan . --provider anthropic --primary-model <id> --secondary-model <id> \
+  --check-base-url https://openrouter.ai/api/v1 --check-model <another maker's model id>
+```
+
+- `--check-provider` names the checking provider (a provider by name, or
+  `openai-compatible` with `--check-base-url`); `--check-base-url` gives its
+  address. Its key comes from the vendor variable bound to its host, else
+  `CONCEPT_SCANNER_CHECK_API_KEY`, else a key saved for its address with
+  `concept-scanner init --with-key --base-url <url>`. The scan's own
+  `CONCEPT_SCANNER_API_KEY` is never sent to the checking provider's host.
+- `--local-only` refuses a checking provider that is not on this machine.
+- A model the registry does not place has no known maker. The scan still runs
+  and says so, and what such a checker reads is held or marked not read.
+  Declare a maker with `--model-maker <id>=<maker>` (repeat it per model) and
+  it is compared like any other.
+- In the GitHub Action, the `check-model`, `check-provider`, `check-base-url`
+  and `check-api-key` inputs do the same.
+
+A scan names its checker now and calls it for no check yet; the checks that
+read with it are added in later versions.
+
 **Choosing the multi-model primary.** Prefer a lighter, less-verbose model as the `--multi-model` **primary** (for example a `gpt-4o-mini`-class model). A very verbose model as primary can, in the multi-model path, non-deterministically return an empty concept set on a given run (synthesis retries an empty result automatically, but the retry is a mitigation, not a guarantee). The secondary synthesizes too, so an empty primary list no longer empties the scan: the secondary's concepts ship, marked as that model's alone in `agreement.json`. A more verbose or higher-capability model still fits best single-model, or as the `--secondary-model`.
 
 ## Structured output across providers
 
-On Ollama's own API the characterization call sends no output schema: its
-prompt names every field it asks for, and nothing at the wire requires any of
-them. On an OpenAI-compatible endpoint, a server on this machine included
-(llama.cpp's server, LM Studio, vLLM), it sends characterization's schema as
-`json_schema` with strict mode off, listing the descriptive fields first and the
-scores after them, since a decoder held to a schema writes in its order. That is
-new in this version and not yet measured on those servers; set
+The characterization call sends its output schema on every transport: in the
+format field on Ollama's own API, and as `json_schema` with strict mode off on an
+OpenAI-compatible endpoint, a server on this machine included (llama.cpp's
+server, LM Studio, vLLM). The schema lists the descriptive fields first and the
+scores after them, since a decoder held to a schema writes in its order, and the
+scores come out different when they are written first. One remote route is the
+exception: OpenRouter's serving of the default model (`qwen3-coder-30b`) writes a
+schema's fields in alphabetical order, which puts the scores first, so
+characterization is sent `json_object` there and the prompt's order governs.
+On that route the scores then read like a local scan's, and every concept carried
+its optional scores, which the schema had left empty on about half of them; the
+other calls to that route still carry their schemas. The model registry records
+which routes sort. Schemas on the servers on this machine are not yet measured; set
 `CS_REMOTE_JSON_SCHEMA=0` to send none, in which case the request asks for
 `json_object`, or, on a server that refuses `json_object` (LM Studio takes only
 `json_schema` or plain text), asks for plain text. Either way some models omit the
@@ -249,6 +305,18 @@ so `--two-phase` raises the per-request timeout floor to 30 minutes (override wi
 `--timeout`) so large batches finish instead of being killed mid-distill.
 
 ## Cost before a scan, and spend ceilings
+
+**Where the prices come from.** One list of prices, in the model registry, each
+dated with where it was read: the shortlist's from OpenRouter's catalog, and
+the models on Anthropic's own API from Anthropic's model documentation. A model
+is priced the same at every provider whose catalog names it. OpenAI's and
+Anthropic's own answers carry no cost, so a model the list does not price
+cannot be counted there at all: **under a spend ceiling you set, a call to such
+a model is refused before it is sent**, and `scan --dry-run` names it in
+`ceiling_warnings` first. Without a ceiling it runs, and its cost reads
+"price unknown". A price can have two tiers by prompt length, as
+`claude-haiku-5-5`'s does, and each call is priced at the tier its prompt
+falls in.
 
 **A remote scan says what it will cost before it spends.** The setup screens,
 `scan --dry-run` (and its `--json`, for each read it plans: `discovery_usd`,
@@ -505,9 +573,18 @@ reads with.
 
 ## Privacy
 
+**A direct OpenAI call asks for the shortest prompt-cache retention.** Calls to
+`--provider openai` send `prompt_cache_retention: "in_memory"`, which asks OpenAI
+to keep the prompt in its cache for the shortest time a model allows rather
+than the longer extended retention. A model that allows only the longer one
+refuses it; the call is then sent without it, and that model's prompts are kept
+under OpenAI's own retention, which `models.json` records (`sent_without`).
+What each retention means is OpenAI's to say: read its prompt-caching
+documentation for your account.
+
 Local Ollama keeps your code on your machine (no API keys, no cloud calls). A remote provider **sends your source to that endpoint**. For proprietary code, prefer local Ollama or an endpoint you control. A concept's own file is sent for characterization only when the scan read it: a file that `--exclude`, `--only`, a dropped folder, or the documents and tests settings leave out is never sent, even when a concept names it. With `--tests evidence`, a test beside a concept's file is sent only when the scan would have read it had tests been a source: a test outside `--only`, matched by `--exclude`, or in a dropped folder is never sent. `locate` sends candidate files from the scan's own file set.
 
-**Keeping code on this machine.** Pass `--local-only` to any command that calls a model, and it refuses before sending anything (exit 1) unless the model server is `localhost` or a loopback address. It judges the `--ollama-host` or `--base-url` host, never the provider: a local Ollama on another machine of your network is refused, and an OpenAI-compatible server on loopback (LM Studio, llama.cpp, vLLM, Ollama's own `/v1`) is allowed. It is never saved and no environment variable or `.env.local` sets it, so a script that relies on it passes it on every run. It also asks a local Ollama, before the first request, whether it runs each model on this machine, and refuses one it forwards elsewhere (a cloud model after `ollama signin`, which Ollama reports as `remote_host`), naming the model, its flag and the host; if a server says so only in an answer, the run stops after that one request and says the prompt left the machine. It cannot ask an OpenAI-compatible server on this machine that is not Ollama, and says so; a model a server forwards without saying so passes.
+**Keeping code on this machine.** Pass `--local-only` to any command that calls a model, and it refuses before sending anything (exit 1) unless the model server is `localhost` or a loopback address. It judges the `--ollama-host` or `--base-url` host, never the provider: a local Ollama on another machine of your network is refused, and an OpenAI-compatible server on loopback (LM Studio, llama.cpp, vLLM, Ollama's own `/v1`) is allowed. It is never saved and no environment variable or `.env.local` sets it, so a script that relies on it passes it on every run. It also asks a local Ollama, before the first request, whether it runs each model on this machine, and refuses one it forwards elsewhere (a cloud model after `ollama signin`, which Ollama reports as `remote_host`), naming the model, its flag and the host; if a server says so only in an answer, the run stops after that one request and says the prompt left the machine. It cannot ask an OpenAI-compatible server on this machine that is not Ollama, and says so; a model a server forwards without saying so passes. It is a rule about where the model server runs and nothing else: usage reports, which go to the address a release build carries or one `CS_TELEMETRY_ENDPOINT` names (a build from source carries none), only once their notice has been seen, and carry counts from fixed lists and never code, are not stopped by it, and `DO_NOT_TRACK` stops them.
 
 When a scan reads part of a repository first (the setup screens, or `--intent-from-docs` and `--coverage`), two more calls go to the same endpoint before the scan: one sends excerpts of the project's documents (up to 24,000 bytes in all, none that `--exclude` matches or `--only` leaves out) to ask what the project is for, and one sends the list of the repository's file paths (or its folders, when the list is too long for the model's window) to ask which of them implement each behaviour. A typed `--intent` or a saved plan skips the first; a saved plan skips both.
 

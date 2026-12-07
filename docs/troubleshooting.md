@@ -257,13 +257,27 @@ never the token; PROVIDERS.md, "Connected sources", says how to make one.
 
 ## "repository too large" or "too many files"
 
-**Cause:** a scan refuses a repository over its size or file-count limit
-(1 GiB and 10,000 files built in), before reading it.
+**Cause:** a scan refuses a fetched source (a repository cloned from an
+address, or a connected source) over its size or file-count limit (1 GiB and
+10,000 files built in) once it is fetched and before any of it is read, and
+removes what was fetched. A folder already on this machine is held to neither.
 
 **Fix:** if the repository is yours to scan, raise the limit for one run with
-`--max-repo-size N` (bytes) or `--max-file-count N`, or save it with
-`concept-scanner init --max-repo-size N`. Neither can be set by a scanned
+`--max-repo-size N` (bytes) or `--max-file-count N`, as the refusal's next step
+offers, or save it with `concept-scanner init --max-repo-size N`; or clone it
+yourself and scan the folder. Neither limit can be set by a scanned
 repository's `.env.local` or data directory.
+
+## "another run (process N) is reading the folder this target is fetched into"
+
+**Cause:** a scan of an address clears the folder it is fetched into and
+writes it again, so a second scan fetched into the same folder while the first
+runs is refused. Two addresses that end in the same name are fetched into the
+same folder.
+
+**Fix:** wait for the other scan to end (`concept-scanner status`), then run
+this one again. If no scan is running as that process, remove the lock file
+the message names.
 
 ## "the saved advanced settings ... cannot be read"
 
@@ -379,7 +393,8 @@ nothing happens for a while before the first stage.
 
 **Cause:** the server does not say its context window in an API this tool
 reads, so the run measures it: three prompts for each model, the last one the
-size of the window. A large model takes minutes to read that (about seven on a
+size of the window, and a fourth where the server cut that one, to confirm the
+window the cut implies. A large model takes minutes to read that (about seven on a
 31B model on an M2 Max). The run waits once for each prompt, up to ten minutes
 (`describe-measure-timeout`), and does not send it again.
 
@@ -387,7 +402,11 @@ size of the window. A large model takes minutes to read that (about seven on a
 on that endpoint use it: `concept-scanner models describe <model> --provider
 openai-compatible --base-url <url> --window <tokens>`. llama.cpp's server, LM
 Studio (for a model already loaded) and vLLM say their window themselves and
-are not measured. On a slower machine, raise `describe-measure-timeout`.
+are not measured. On a slower machine, raise `describe-measure-timeout`. A
+server that cuts a prompt to about its whole window cannot be measured this
+way, since its cut looks like a halving of a window twice the size: the fourth
+prompt is cut too, the window is reported as not measured, and the run asks for
+it, which the same `models describe --window` answers.
 
 ## "nothing says what <model> is": the run stopped before sending anything
 
@@ -481,8 +500,10 @@ the window changed under the run.
 Several distinct causes, in order of likelihood:
 
 1. **Everything found was scored below the minimum distinctiveness score and held back.**
-   The summary says how many were also classified `textbook`. Re-run with
-   `--include-textbook` to include them, or change `characterized-min-score`.
+   The summary says how many were also classified `textbook`. `held <scan-id>` lists
+   them, `review <scan-id> --why <ref>` shows one in full, and
+   `held <scan-id> --set <ref>=wrong` releases one into review with no second scan.
+   A new scan with `--include-textbook` keeps them all, or change `characterized-min-score`.
    A mechanism the model places at `textbook` or `adapted` on technical
    distinctiveness scores 0.2 or 0.4, below the minimum of 0.50;
    `--characterized-min-score 0.3` holds back only `textbook`.
@@ -560,7 +581,9 @@ with the reason, when a file, a model or its weights, a setting the run used
 or this program's version changed since; a choice given another way that
 decides the same thing compares equal, and the timeout, the retries, how the
 run is shown and the spend ceilings may change, so a batch that timed out can
-be resumed with a larger `--timeout`. A record written by an earlier version of
+be resumed with a larger `--timeout`. On a hosted provider the scanner knows
+by its address, `--parallel-batches` may change too, so a scan a provider's
+rate limits stopped can be resumed with fewer requests in flight. A record written by an earlier version of
 the record (`unfinished.json` before 3.3.0) is refused; run that scan again.
 When `status` offers no resume it says why (`resume_refused`), for example: the
 record is another version's, its parts disagree, it names another repository or run, or
@@ -589,7 +612,15 @@ checkout or without git), and caches such as `.next` or `__pycache__` by name;
 the scan prints which folders it skipped, which rule skipped each and how many
 files each held, and names any of those folders it read because git tracks
 them. Pass `--keep-dir <name or path>` (repeatable) to read one. A `data` folder
-is read; this tool's own data folder never is. Folders that are
+is read; this tool's own data folder never is. A dependency folder (`vendor`,
+`node_modules`, `Pods` and the like, or a Python environment holding
+`pyvenv.cfg`) is never read; where its project's ecosystem says where it keeps
+its dependencies, that decides, so a Go module's own `vendor` beside `go.mod`
+is skipped while a package named `vendor` deeper in the module is read, and the
+summary names the rule that decided each folder. A file with no known
+extension whose first line names its interpreter (`#!`) is left out and
+counted as a script; pass `--include-scripts` to read such files, less those
+that are binary, minified or marked as generated. Folders that are
 checkouts of their own (a git worktree, a submodule, a repository cloned inside
 yours) are skipped and counted as "in other checkouts", because their files
 belong to another commit or another repository; scan such a folder directly to
@@ -656,12 +687,25 @@ has made them. A starting rate is a value `init` saves (`init --json` lists the
 machine's calls (`chars-per-token-min-calls`), so it can move as more are
 recorded.
 
-**"at least: not priced, ..." in a time.** A stage the scan runs could not be
-priced, and the figure leaves it out: a stage whose calls are counted only once
-an earlier stage has answered (Pass 4, tests as evidence, the semantic batches,
-Pass 5 until it has the shipped concepts), or one with neither recorded calls
-on this machine nor a starting rate (Pass 5, whose dry run shows the count it
-cannot yet price). The stage is named in the parentheses.
+**"plus N stages not priced" or "not priced, so left out: ..." in a time.** A
+stage the scan runs could not be priced, and the figure leaves it out. The figure
+is not a lower bound, because each priced stage is itself an estimate with a
+range, so it is never called "at least". A stage goes unpriced when its calls
+are counted only once an earlier stage has answered (Pass 4, tests as evidence,
+the semantic batches, Pass 5 until it has the shipped concepts), or when it has
+neither recorded calls on this machine nor a starting rate (Pass 5, whose dry
+run shows the count it cannot yet price). The estimate's basis names each one.
+
+**"at least ... left in all" or "rest unknown" on a running scan's line.** While a
+stage still to come cannot be priced, the running scan's line gives only a lower
+bound: each stage's remaining calls, each at the quickest call of that stage an
+earlier scan on this machine made, once earlier scans have made 8 of them
+(`estimator-min-calls`). A stage priced from the starting rates, one guessed from
+other models' calls, or one earlier scans made fewer calls of, adds nothing to
+it, and neither do this scan's own
+calls, since a stage can send its largest calls first. So a first scan on a
+machine usually reads "rest unknown" there while the stage's own ETA still shows,
+and a later scan reads a figure the rest of the scan does not go below.
 
 **"extrapolated past the largest call on record".** The stage's calls will send
 more than any call of that stage this machine has recorded, so its price
@@ -677,8 +721,8 @@ estimate is a starting estimate, set high on purpose.
 **"No profile has a time for ...".** `models --workspace` was given an address,
 which a scan clones before it reads anything, or a folder that is not there, or
 the scan's flags have no time estimate (`--two-phase`); the profiles are listed
-without a time. Under `--two-phase` the multi-model profile can still have an
-"at least" time, and the line names the profiles that have none.
+without a time. Under `--two-phase` the multi-model profile can still have a
+time that leaves a stage out, and the line names the profiles that have none.
 
 **"--after ... scanned another repository" or "no arc.json beside that
 scan".** A read of more files continues the same repository's scan history, and
@@ -690,7 +734,7 @@ repository the earlier scan read, with the same `DATA_DIR`.
 defaults".** A read of more files collects the same set of files as the scans
 before it,
 so it needs the same `--exclude`, documents and tests modes,
-`--include-clients` and `--include-fixtures`. Give it the flags the message
+`--include-clients`, `--include-fixtures` and `--include-scripts`. Give it the flags the message
 names; the command to read more that a scan prints at its end already carries
 them.
 
@@ -826,6 +870,15 @@ hundreds of candidates.
 model or `--exclude` to cut the candidate count. Concurrency flags will not help
 if the GPU is already saturated.
 
+**If the slow part is the step "Reading which declarations depend on which"**,
+before any model is called: every scan reads its code's dependency graph once,
+and on Go code that runs the go command, which can download the modules the
+code imports when they are not already on this machine. A first scan of a large
+Go repository, or one on a machine with an empty module cache, is slower here;
+later scans reuse the cache. `combine` on a stored scan reads this graph again
+for each scan of the history, at the commit that scan read, so it pays the same
+step once per scan.
+
 **If the scan says "model reload" while it runs, or ends with a "model
 reloads" or "spill" line**, on a local Ollama, the slowness had a cause outside
 the scan, and `models.json` beside the scan records it:
@@ -885,8 +938,8 @@ different set of concepts.
 one slot per model (Ollama's `OLLAMA_NUM_PARALLEL` above 1) runs concurrent
 requests together, and that changes each one's output; the scanner sends up to
 `--parallel-batches` requests at once (by default one at a time to a server on
-this machine and 4 to a remote endpoint, unless you gave or saved another
-number). A server that was restarted
+this machine, 10 to OpenRouter and 4 to another remote endpoint, unless you
+gave or saved another number). A server that was restarted
 or upgraded between the scans can also have loaded the model with different
 settings, and a model tag can point at different weights after a pull.
 
@@ -1010,33 +1063,83 @@ for want of its distinctiveness axes) is listed apart and takes no judgment.
 
 **Symptom:** a combination you expected is not among a scan's, or `combine`
 at a larger `--combination-max-candidates` asked about fewer candidates than
-the cap, or said every candidate it found was the same combination as one an
-earlier run asked about.
+the cap, or said every candidate it found was a member set an earlier run
+asked about.
 
 **Cause:** Pass 3 asks the model about the top candidates by graph score, with
 a share kept for combinations of three or more concepts and a penalty for
 concepts already chosen, so a run at a larger cap is not a superset of a
-smaller one. A re-run of `combine` asks only about member sets no earlier run
-asked about, over the scan, any pass of its scan history it reads, or a scan
-it continues: the stored combinations, and the candidates the held-back
-records hold. A candidate the dedup rule calls one of those (it shares most of
-its concepts with it, or at least three, by default) is skipped too, though no
-run asked about it, so the count of skipped candidates `combine` says can be
-far larger than the candidates earlier runs asked about; a skipped candidate
-uses none of the cap. A candidate whose call failed is asked again, and what that run decides
-replaces its row.
+smaller one. A combination is its exact set of concepts: two that differ by
+one concept, such as `{A,B,C,D}` and `{A,B,C,E}`, are two combinations, and
+both are kept. A re-run of `combine` asks only about member sets no earlier
+run asked about, over the scan, any pass of its scan history it reads, or a
+scan it continues: the stored combinations, and the candidates the held-back
+records hold. The count of skipped candidates `combine` says is of those
+member sets, each asked before; a skipped candidate uses none of the cap. A
+candidate whose call failed, whose answer was incomplete, or whose answer
+below the minimum synergy its row did not keep is asked again, ahead of any
+new candidate, so it takes `--combination-max-candidates` first (the highest
+graph score first; any the cap leaves are asked first next time), and what that
+run decides replaces its row; a row you judged with `held --set` stays as you
+judged it, and its candidate is not asked again. A candidate whose set is
+already a stored combination, such as a pair another candidate's answer
+narrowed to, is not asked again either: a run retires its row. A row held below the minimum
+keeps the model's whole answer and the model that gave it, which `held` shows,
+and a digest of what decided it: a run at a lower `--combination-synergy-floor`
+ships that answer from what was saved, with no call, when the question it would
+ask is unchanged, and asks about the candidate again, saying which input
+changed, when it is not (a changed model or setting, system prompt or concept,
+or an answer saved under `--two-phase`, which keeps no digest).
 
 **Fix:** `held <scan-id>` lists what each candidate that did not ship came to,
 with its graph score and rank: `combination_declined` (the model answered that
 the concepts provide nothing together), `combination_below_floor` (synergy
 under `--combination-synergy-floor`), `combination_incomplete` (the answer
 lacked a name, a synergy or enough of the candidate's concepts),
-`combination_failed` (the call failed), and `combination_folded` (a near
-duplicate of a kept combination, named in the detail). A combination that
-shipped joining fewer concepts than its candidate is listed apart
-(`combination_narrowed`). `review <scan-id> --why <candidate>` explains one by
-its members joined with `+`, as `held` names it, and `held <scan-id> --set
-<ref>=wrong` records that a candidate should have been a combination.
+`combination_failed` (the call failed), and `combination_folded` (the answer
+named exactly the concepts of a combination that was kept, which the detail
+names). A combination that shipped joining fewer concepts than its candidate
+is listed apart (`combination_narrowed`). `review <scan-id> --why <candidate>`
+explains one by its members joined with `+`, as `held` names it, and
+`held <scan-id> --set <ref>=wrong` records that a candidate should have been a
+combination. When every candidate a run found was asked before, `combine`
+leads with `held <scan-id>`. When answers were held below the minimum synergy,
+`combine` and `held` offer the lower minimum that ships them, computed from the
+saved answers, ready to run, counting only answers that run can ship; it ships
+them without asking the model again, and works with the model server stopped,
+saying what it could not check without it (the model as served and its context
+window). The held answer keeps the context window it was asked at, so the
+saved question is compared at that window with no server, and a run that asks
+the model compares it again at the window it will send.
+
+## A combination's code path says "no static dependency path", or "not known"
+
+**Symptom:** a combination, or a candidate `held` lists, says of a pair of its
+concepts "no static dependency path within 3 steps", or "not known: ...", where
+you expected the two to be connected.
+
+**Cause:** a code path is a chain of declarations from one concept's code to
+the other's, each depending on the next, read from the scan's dependency graph.
+"No static dependency path" says only that this graph holds no such chain
+within the bound (`--code-path-max-hops`). It does not say the two never meet:
+code that meets through a network call, a queue, dependency injection,
+reflection or a shared store has no edge in the graph, and neither do two
+concepts that both depend on a third (a shared dependency is not a path).
+"Not known" says the graph could not answer, with why: a file in a language the
+encoder does not read, a file outside the folder scanned, or, for `combine` on a
+stored scan, a scan whose tree is not on this machine or that recorded no
+commit. A chain found by matching names rather than types says so ("a step
+matched by name"); TypeScript and Python are read by pattern, so their steps are
+always matched by name, and so is Go code that does not type-check.
+
+**Fix:** none is needed for a pair that meets at run time; the combination is
+judged on what the model answered, and the path only adds to a candidate's
+graph score. For "not known" on `combine`, keep the scanned folder on this
+machine, as a git checkout holding the commit each scan read. `combine` checks
+each commit out into a temporary folder and never changes your repository.
+`combine --workspace <folder>` reads that folder as it is now instead. The run
+summary and `combine` count the candidates asked about by their paths
+(`combination_paths` in `summary.json` and `--json`).
 
 ## The status line, the status file, and stale runs
 
@@ -1164,12 +1267,15 @@ such a repository, that was why, and a newer release groups them.
 `concept-scanner version --json` lists the languages a binary encodes
 (`semantic_batching.languages`). If the repository contains only languages no
 build encodes (Rust, Zig, C, Java, etc.) or if encoding fails (parse errors,
-empty workspace), Avenue B skips. Since 2026-10-08 the scan's Avenue B line
-says which of these it was: mixed project files, no project file or readable
-document, several languages below the root, code with no semantic encoder (the
-files, by extension and count), or a failed or empty encode. When Avenue B
-runs, its line names the language and how it was read (`(TypeScript, read by
-pattern)`), and the run's `summary.json` records the same
+empty workspace), Avenue B skips. The scan's Avenue B line says which of these it
+was: Go files under no `go.mod`, no code or document the encoder reads, code
+with no semantic encoder (the files, by extension and count), or a failed or
+empty encode in every project. Each file is read with its nearest enclosing
+project (the closest folder above it holding a project file for its
+language), so a repository with several projects, at any depth and in any
+number of languages, is grouped project by project. When Avenue B runs, its
+line names each language it read by pattern (`(TypeScript, read by
+pattern)`), and the run's `summary.json` lists every language it read
 (`semantic_batching`).
 
 **Why it is not an error:** Avenue A (size-based batching) still runs and
@@ -1352,29 +1458,39 @@ answered with a list.
 
 **Fix:** run `patterns <scan-id> --workspace <path>` again, which asks again
 over the stored scan without scanning; a model that answers with a list there
-gives every combination it found. Each run's patterns replace the last run's.
+gives every combination it found. Each completed run's patterns replace the
+last run's. A run whose combination call fails, or whose answer cannot be read,
+exits with an error and keeps the patterns the scan already had.
 
 ## "License check incomplete" / "manifest(s) could not be analyzed"
 
 **Symptom:** the scan summary's `License:` line says `License check incomplete`,
-followed by `the go command was not found on PATH, so the Go module's
-dependencies were not analyzed` or by `N manifest(s) could not be analyzed
+followed by `the go command was not found on PATH, so the go project at go.mod
+was not analyzed`, by `this build's license analysis reads go and node
+projects, not rust, so the rust project at Cargo.toml was not analyzed` (or
+another ecosystem and manifest), or by `N manifest(s) could not be analyzed
 (dependency_map.errors holds why)`.
 
-**Cause:** for a Go repository, license analysis asks the `go` command to list
-the packages the repository depends on, then reads each dependency's license
-file. It cannot when `go` is not on your PATH (the container image and the
-GitHub Action do not include it), when the repository's modules cannot be
-downloaded (offline, or a private module without credentials), or when the
-repository's packages do not load. For a Node repository, the cause is an
-unreadable `package.json` or lockfile.
+**Cause:** license analysis reads each project the scan's files belong to, in
+its own folder. For a Go module it asks the `go` command to list the packages
+the module depends on, then reads each dependency's license file. It cannot
+when `go` is not on your PATH (the container image and the GitHub Action do not
+include it), when the module's dependencies cannot be downloaded (offline, or a
+private module without credentials), or when its packages do not load. For a
+Node package, the cause is an unreadable `package.json` or lockfile. A project
+of any other ecosystem the scanner recognizes by its manifest (Python, Rust,
+PHP, Maven, R, Ruby, CocoaPods, Bower) is not read by this build at all, and is
+named rather than counted as clean.
 
 **What it affects:** only the license findings. Concepts are found and reported
-as usual.
+as usual; a concept whose project was not analyzed carries `"license_risks":
+null`, where one that was analyzed and found nothing carries `[]`.
 
-**Fix:** run the scan where `go` is installed and can fetch the repository's
-modules (running `go mod download` in the repository first confirms that), and
-read `dependency_map.errors` in the `--json` output for the exact failure.
+**Fix:** for Go, run the scan where `go` is installed and can fetch the
+module's dependencies (running `go mod download` in the module first confirms
+that), and read `dependency_map.errors` in the `--json` output for the exact
+failure. For an ecosystem this build does not read there is no fix in this
+build; the line names it so it is not read as a clean result.
 
 ## "no --primary-model given, and the model registry has no default"
 
@@ -1578,9 +1694,9 @@ exactly as it was.
   agent's terminal (the message names which). Run it yourself in a terminal.
   `update --json` always checks without installing.
 - **"this copy runs from the container image"**: pull the new image instead,
-  `docker pull ghcr.io/obviously-not/concept-scanner:v4` (the `update` step
+  `docker pull ghcr.io/obviously-not/concept-scanner:v5` (the `update` step
   names the newest release's major). A GitHub Action on
-  `Obviously-Not/concept-scanner-public@v4` runs the newest 4.x image already.
+  `Obviously-Not/concept-scanner-public@v5` runs the newest 4.x image already.
 - **"cannot write beside ..."**: the folder holding the binary is not writable
   by you, which `update` now finds before downloading anything. It never asks
   for elevated rights; reinstall with the install script (the command it
@@ -1699,6 +1815,33 @@ with `cp -R data/. ~/.concept-scanner/data/` (then delete the old folder if you
 like), or keep using it by running with `DATA_DIR=./data`. A scan from the
 container image or the GitHub Action is still in the scanned repository's
 `data` folder: point `DATA_DIR` at it to read it.
+
+## A scan stored by an earlier version
+
+A scan is stored with the version of every record in it: the scan itself, each
+concept and combination, and the records beside it (what was held back, the
+coverage and file-set records, the run summary and the other disclosures).
+
+**It is read whatever version stored it.** `review`, `held`, `show`, `figure`
+and `export`, and the window, open a scan an earlier version stored. `review`
+with no scan id lists it with a note saying which record is at which version,
+and its review opens with the same line. What that version did not record is
+shown as not recorded, and a figure it did record keeps the meaning that
+version gave it. A decision you make is written into the scan at the version
+it was stored at: nothing is converted, and nothing is stamped with a version
+it was not written at. A repository's saved setup (its purpose, pins and
+drops) is read the same way, whichever version saved it.
+
+**"is version X, and this command works on a scan stored at Y".** A command
+that computes over a scan needs its records at this version: `combine`,
+`patterns`, `locate`, a read of more files with `--after`, and a judgment
+recorded with `held --set`. It refuses for itself alone, naming the record, and
+the scan stays readable as it is.
+
+**Fix, for those commands:** scan the repository again. The refusal's first
+step is that scan, built from the path and flags the stored scan recorded, less
+any flag this version does not have, which the step leaves out with its value
+and names in its reason.
 
 ## `review` showed fewer concepts than my scans found
 

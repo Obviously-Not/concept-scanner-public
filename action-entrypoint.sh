@@ -38,6 +38,10 @@ INPUT_BASE_URL="$(printenv 'INPUT_BASE-URL' || true)"
 INPUT_REPO_PATH="$(printenv 'INPUT_REPO-PATH' || true)"
 INPUT_OLLAMA_HOST="$(printenv 'INPUT_OLLAMA-HOST' || true)"
 INPUT_EXTRA_ARGS="$(printenv 'INPUT_EXTRA-ARGS' || true)"
+INPUT_CHECK_MODEL="$(printenv 'INPUT_CHECK-MODEL' || true)"
+INPUT_CHECK_PROVIDER="$(printenv 'INPUT_CHECK-PROVIDER' || true)"
+INPUT_CHECK_BASE_URL="$(printenv 'INPUT_CHECK-BASE-URL' || true)"
+INPUT_CHECK_API_KEY="$(printenv 'INPUT_CHECK-API-KEY' || true)"
 
 # The workspace is bind-mounted with the runner's ownership; mark it safe so the
 # scanner's git blame/history works. `git config --global` writes to
@@ -59,12 +63,18 @@ if [ -n "$INPUT_API_KEY" ]; then
 	export CONCEPT_SCANNER_API_KEY="$INPUT_API_KEY"
 fi
 
+# The checking provider's key goes to its own variable, which the scanner reads
+# only for the checking provider's host (never printed).
+if [ -n "$INPUT_CHECK_API_KEY" ]; then
+	export CONCEPT_SCANNER_CHECK_API_KEY="$INPUT_CHECK_API_KEY"
+fi
+
 # BYO-provider invariant: the Action ships no default provider, so require it to
 # be set explicitly. Fail fast with a clear message instead of silently defaulting
 # to a local Ollama at localhost that a GitHub-hosted container runner cannot reach.
 if [ -z "$INPUT_PROVIDER" ]; then
-	echo "concept-scanner action: the 'provider' input is required (set it to 'ollama' or 'openai-compatible')." >&2
-	echo "  On GitHub-hosted runners use provider: openai-compatible with base-url + model + a secret api-key. See PROVIDERS.md." >&2
+	echo "concept-scanner action: the 'provider' input is required (set it to 'ollama', 'openai-compatible', or a provider by name that PROVIDERS.md lists)." >&2
+	echo "  On GitHub-hosted runners use a remote provider with model + a secret api-key (and base-url for openai-compatible). See PROVIDERS.md." >&2
 	exit 2
 fi
 
@@ -74,6 +84,9 @@ set -- scan "${INPUT_REPO_PATH:-.}"
 [ -n "$INPUT_BASE_URL" ] && set -- "$@" --base-url "$INPUT_BASE_URL"
 [ -n "$INPUT_MODEL" ] && set -- "$@" --primary-model "$INPUT_MODEL"
 [ -n "$INPUT_OLLAMA_HOST" ] && set -- "$@" --ollama-host "$INPUT_OLLAMA_HOST"
+[ -n "$INPUT_CHECK_MODEL" ] && set -- "$@" --check-model "$INPUT_CHECK_MODEL"
+[ -n "$INPUT_CHECK_PROVIDER" ] && set -- "$@" --check-provider "$INPUT_CHECK_PROVIDER"
+[ -n "$INPUT_CHECK_BASE_URL" ] && set -- "$@" --check-base-url "$INPUT_CHECK_BASE_URL"
 # A hosted/container runner has no TTY; never drop into the interactive picker.
 set -- "$@" --no-interactive
 # extra-args: word-split intentionally (these are additional flags). Simple

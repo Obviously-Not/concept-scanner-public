@@ -4,6 +4,1137 @@ All notable changes to concept-scanner are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases are the
 `v*` tags in this repository.
 
+## [5.0.0] - 2026-12-07
+
+### Added
+
+- **Every scan drafts a short list of its concepts, on by default.** After its last pass, a scan groups the
+  concepts that are one mechanism into highlights, judged by the drafting model from the lines each concept cites,
+  and checks each sentence it writes with the scan's checking model, a model of another maker. A sentence that does
+  not pass its checks is not shown, and its highlight is shown as its concepts.
+- **The list comes first.** It leads `SUMMARY.md`, the scan's closing print (up to `highlight-print-count`
+  highlights, 10 unless you change it), `review`, and the window's review screen. Each highlight lists its concepts
+  by name and where they live, and the sentences that passed. A concept's lines are one `show` away. A sentence
+  written twice is shown once, with its count.
+- **The list's order is a rule for reading it, never a ranking of importance.** With a purpose (`--intent`), it
+  follows the purpose. Without one, the highlights with the fewest concepts come first, which takes no model call.
+  `highlights --compare` orders them by comparing two at a time instead.
+- **A scan history has one list.** A later pass (`--after`, `--changed`) rebuilds the list over every pass's
+  concepts once it is saved, and writes it onto every pass. It says that work's time and cost on lines of their own.
+  `highlights` over a history's first scan does the same.
+- **An exported concept carries the list it is on.** Each concept draft gains `highlights`: when the list was
+  drafted, its order, how many highlights it holds, the first scan of its history, and each highlight that holds the
+  concept. The key is absent when no list was drafted (`highlights_schema_version` 1.1.0).
+- **`review --json` carries the list** under `highlights`: its opening line, its order, each highlight as the
+  terminal prints it, and what it leaves out.
+- **A highlight says when you rejected one of its concepts**, in `SUMMARY.md` (in a scan history, of every pass that
+  carries the same list), `review`, `review --json` (`rejected_line`) and the window. The list keeps the concept, and
+  changing the decision back removes the line.
+- **The short list reuses its answers to requests that did not change.** The judging and checking answers are kept in
+  your user cache folder by what each request held. A later pass, or a run started again, reuses the one kept for the
+  same request to a model of the same name. If the model is stored on an Ollama server and was replaced under its name
+  before the stage started, it is asked again. If that server forwards the model elsewhere, or the model is on an
+  OpenAI-compatible endpoint, even on this machine, a reused answer does not show it is the same model. The run says how many it reused, and `highlights.json` marks each one (1.7.0: `reused`, `judgments_reused`, `readings_reused`).
+  `cache clean` empties this cache too, and a `tiers` run neither reuses nor keeps these answers.
+- **`highlights --compare` compares highlights too large to show whole together.** It leaves out whole concepts of the
+  longer one until the request fits, never part of a concept's lines, and names them on the vote (`left_out`). Before,
+  the two were not compared.
+- **`highlights` writes `SUMMARY.md` again with its new list**, for every pass of a scan history. Before, `SUMMARY.md`
+  kept showing the list the run replaced.
+- **An older `highlights.json` no longer stops `combine`, `patterns`, `locate` or a later pass**, since no command
+  reads it.
+- **An exported concept says which of its words you wrote** (Concept schema 2.17.0): every draft `export` writes
+  carries `person_written`, `{"component_interaction": true|false, "components": ["c2", ...]}`, with
+  `person_written_schema_version` `"1.0.0"`. A component (as `c<n>`, its place in the exported list) or the prose is
+  marked only while it is exactly the words you gave `figure apply`, which now records them in the scan's
+  `person-written.json`; a model rewriting them, or the vocabulary scrub changing one of your words, drops the mark.
+  `false` and `[]` say you wrote none of it; the key is left out, with a notice, only when that record cannot be read.
+- **Each concept carries every line it cites, whole** (Concept schema 2.17.0): `cited_lines` lists the regions of
+  the concept's file that its location and every declaration its own text names cover, before the excerpt's span is
+  narrowed to one function, each region with its lines, the declarations it covers and its text written as the
+  excerpt is (the same `mode`, `scrubbed`, `test_data_masked` and `why_none`). It is `[]` for a concept with no lines
+  and `null` for one the lines record did not read, or that a scan stored before this version.
+
+- **A run says how many of its requests a provider refused for their rate.** When a provider answers requests
+  with HTTP 429, they are sent again after the wait it asked for, as before, and the run now ends with a warning
+  counting them (`rate_limited`), in its log and its event stream, so the requests in flight can be read against it,
+  including a run whose live progress could not start.
+
+- **Review lists the pairs the scan could not decide are one mechanism or not.** Where the same-mechanism stage
+  linked two concepts and could not group them, got a different answer depending on which concept it was shown
+  first, or did not finish comparing two concepts, `review` lists the pair after the concepts with why, `review
+  --json` carries them as `undecided_groupings`, and the window shows them under "could not decide". You answer each
+  with `review <scan-id> --set grouping:<a>+<b>=one|separate` (the ref review lists), or the window's two buttons; the answer is kept in the
+  scan's `mechanism-groups.json` and does not change the groups the scan formed. That record now also names the
+  conflicts answered differently in the two orders (`tie_breaks_orders_disagree`) and the pair behind each undecided
+  concept (`undecided_pairs`); a scan stored before this lists those as not recorded. The scan's summary line counts
+  the links not merged and the concepts whose group is not decided.
+- **Anthropic, OpenAI and OpenRouter by name**: `--provider anthropic`, `--provider openai`, and OpenRouter by its
+  name the same way, go to that provider's own address with no `--base-url`, in the window's Settings as on the
+  command line and in the Action (PROVIDERS.md lists the names). `anthropic` is spoken to in Anthropic's own API: every call carries its JSON Schema,
+  adapted to what that API takes, and no temperature, which current Claude models refuse, so `models.json` records
+  that their answers were not sampled at the pinned temperature (`sent_without`, schema 1.13.0). A run on Anthropic
+  reads each model's window and largest answer from Anthropic's own catalog before its first call. An
+  `--provider openai-compatible` choice at one of these providers' own addresses is read as that provider, and the
+  run says so. See PROVIDERS.md.
+- **`highlights <scan-id>`, a measurement build of the short list.** It puts the shipped concepts a link joins (a code
+  path at the scan's commit, a shared file, or a combination Pass 3 kept and nobody rejected) to the drafting model
+  in groups, records which of each group the model judges to be one mechanism, each choice held to a quote from that
+  concept's own lines, and writes what it did to `highlights.json` beside the scan. It changes nothing else, reads
+  one scan, and has `--dry-run`. The candidate group size, the escalation and the quote minimum are flags
+  (`--highlight-candidate-cap`, `--highlight-escalation`, `--highlight-min-quote-runes`) and can be saved with
+  `init`. It is listed under the measurement commands until the short list is measured. A sentence that names a
+  concept by the label the model was shown (`M1`) has that label resolved under its highlight ("M1 is ..."), marked
+  when it names a concept outside the highlight, and recorded with the sentence (`text_labels`, schema 1.1.0); the run
+  counts how many sentences did. Each sentence is now shown only when its checks pass: it names only the highlight's
+  concepts, its quotes are found in their lines, and a separate reader made by another maker (`--secondary-model`,
+  refused when it is the drafting model or a model that found the concepts, or when its maker is theirs; a reader whose
+  maker the registry cannot place reads no sentence until `--model-maker <id>=<maker>` declares it, and the record's
+  `reader_maker_unknown` names it) finds its cited lines show what it says. A sentence that fails is printed as the
+  concepts it rests on with their lines, and a highlight with no sentence shown says so; code-shaped words and numbers
+  in a shown sentence that no cited line holds are marked under it, as code-shaped, never as names of code
+  (`highlights.json` 1.2.0). The highlights are now ordered: the drafting model answers five yes or no
+  engineering questions about each highlight from its concepts' lines, a yes counting only with a quote found there,
+  and the list is ranked by those answers, then by the files and concepts each gathers; each highlight shows its
+  checklist (`highlights.json` 1.3.0). Checked on highlights written to answer each question one way, the model
+  answers them more often right than a renamed copy moves its answer, on the hosted and the local drafter, and leans
+  toward yes.
+  A scan whose earlier `highlights` run left an older `highlights.json` is no longer refused for it. A scan run with a
+  purpose (`--intent`, `--intent-file`, `--intent-from-docs`) below full coverage now orders its highlights by that
+  purpose, each by the first of its files the purpose order reaches, the comparison below breaking a tie. The separate reader
+  also rewrites each highlight's claim with its nouns made generic and records whether it reads the same; that verdict
+  moves no highlight, since it has not been shown to tell the two apart (`highlights.json` 1.4.0, `order`, `noun_swap`,
+  `recurring_shapes`). Without a purpose, the highlights are now ordered by comparing them two at a time: the drafting
+  model is shown two highlights' lines and answers which does more of its own work there, a vote counting only with a
+  quote found in the chosen side's lines, each pair asked in both orders over eight rounds of pairings, then by the files
+  and concepts each gathers. The checklist is still asked and shown, and orders nothing. The order says what the model
+  answered, and is not yet shown to put first what a person would choose (`highlights.json` 1.5.0, `compared`,
+  `votes`).
+  The separate reader now reads the highlights several at a time on a hosted provider, as the judging does, where it read
+  one sentence at a time. Neither the checklist nor the noun swap is asked any longer, since neither moves a highlight:
+  each highlight's `checklist` and `recurring_shape` are null. The comparison now runs only with `highlights --compare`,
+  since it has not been shown to order the list better than a rule that makes no call: without a purpose or a comparison
+  the highlights with the fewest concepts come first, then in the order they were judged (`highlights_order` `smallest`).
+  No order is a ranking of importance, and the run says which one it used.
+- **The short list is on the scan's result.** A `highlights` run now puts its list on the stored scan's envelope,
+  inside ScanResult 4.0.0: `highlights`, each with its rank, its concepts (`<scan>/<id>`), its sentences (a shown
+  sentence's text, the concepts it rests on and any label it names resolved; a sentence not shown carries no text and
+  names the concepts to show in its place), its checklist's questions and counted yes answers, and whether it is a
+  recurring shape; with `highlights_at` and `highlights_order` (`purpose`, `smallest` or `compared`). A run replaces the whole
+  list. A run that made no highlight carries an empty list, and an envelope no `highlights` run has touched carries none
+  of the three keys.
+
+### Fixed
+
+- **On Windows, the window no longer opens a terminal window for every command it runs.** The window's server runs
+  with no console, and Windows gives every console program such a process starts a window of its own: each scan,
+  each screen's own command, the catalog the window reads, and the Running screen's check every four seconds each
+  opened one, and a scan's stayed open until it ended. Every process this program starts is now made with no
+  window. Nothing on Windows has run it yet beyond the Windows test of the flags.
+- **A scan no longer refuses to start while another program is using the model server.** While one program's
+  request runs, Ollama reports that model as past its own keep-alive, and a scan read that as a server that would
+  not release a model ("the model server is wedged") and stopped. So a scan could not start while Patent
+  Practitioner Tools was drafting on the same Ollama for longer than its keep-alive. The scan now says what it saw
+  and goes on, its requests waiting behind the other program's, and its advice no longer says to stop the model or
+  restart the server, which would have ended the other program's work.
+
+- **A scan's estimate prices each model at its own provider.** A checking model on a second provider was priced as if
+  it were on the scan's. A hosted scan whose checking model had no listed price, even one on your machine, showed no
+  price for the whole scan, and could miss the warning that a spend ceiling was already reached. A local scan with a
+  hosted checking model showed no price. Now calls that are not billed add nothing, and a billed model with no listed
+  price is left out and named. The time estimate reads a checking model's calls where they were sent.
+- **Each profile's time uses the checking model a scan on that profile would name.** Every profile was timed with one.
+- **A short list that reuses every answer loads no model.** With several requests at a time, it loaded them first.
+- **The price shown when a scan starts prices the checking model's stages at the checking model.** The
+  same-mechanism stages and the short list's reader send their calls to the scan's checking model, but the starting
+  figure priced them at the grader. They differ when `--check-model` names another model, or when the scan picks one
+  because the grader shares a maker with the drafting model. The figure now uses the checking model from the start.
+- **A short-list sentence with nothing to show in its place is no longer written as an empty one.** A sentence that
+  failed its checks and named only a concept outside its highlight went on the envelope with no text and no concepts,
+  which a consumer showed as an empty line, and the terminal printed "In place of a sentence not shown" with nothing
+  after it. Such a sentence now carries its highlight's own concepts in its place, so it is still counted where the
+  list is read, and the terminal says it was not shown and why.
+- **A run's calls record now adds up to what the run was charged.** `runs/<run-id>/calls.jsonl` left out every
+  send with no call stage: a truncated answer's re-send at a larger budget, and any model call whose prompt is not one
+  of the scan's stages. Their reported cost still counted toward the spend ceilings and the run's status, so the record
+  read lower than the bill. Every send is written now, and the time estimates still learn only from staged calls.
+  A generation thrown away at the output limit is written too, marked `abandoned`.
+
+- **A spend ceiling no longer stops a run's local calls because its checking model's provider reports no cost.**
+  With `BUDGET_PER_OP` (or a daily or monthly ceiling) set, a scan whose checking model was on a provider that answers
+  without a cost refused every model this program lists no price for, its writers on this machine included. A model
+  with no listed price is now refused only when the provider that bills it reports no cost.
+- **`--local-only` refuses a checking model on another machine** whatever its provider kind, by its address, as it
+  does the scan's own model server. An Ollama server on another machine was let through.
+- **A model whose maker this program cannot read is said to be unknown.** A slug whose prefix is a host or a
+  person's namespace, rather than a model maker this program recognises, was read as a maker of its own, so a checking
+  model could be taken as independent of a writer of the same maker. Such a model now reads as unknown, which is
+  never independent; `--model-maker <id>=<maker>` declares it. A declared maker is read in this program's spelling,
+  so another spelling of a maker is that maker, and a local model whose name only begins with a family's name is not
+  read as that family.
+
+- **`combine --workspace` keeps a person's correction.** It characterized every stored concept again and wrote the
+  model's `components` and `component_interaction` over a person's `figure apply` correction, with no notice. A
+  concept whose two fields are still what the person saved now keeps both, the rest of it is characterized again, and
+  the run names each concept it kept, in its output and its `--json` notice. A correction made before this version is
+  recognized from its figure while the figure was drawn over the concept's current components.
+
+- **A git older than the newest no longer passes on `GIT_INTERNAL_SUPER_PREFIX`.** Every git this program runs is
+  started without the variables that tell git which repository to use; the list now also holds the one older gits
+  name (git 2.39.5 is one), which made a command report every path under a prefix the scanned repository does not
+  have. Current gits do not read it, so nothing changes for them.
+
+- **A remote provider with no default grader can be saved ready to scan.** `init --provider anthropic --model <id>
+  --secondary-model <id>` (or `openai`, or an `openai-compatible` endpoint) saves the model that grades there beside
+  the one that discovers, and every scan uses it unless `--secondary-model` is given. `models` and the window's Scan
+  screen say what a scan on a remote provider runs, each model and what it does, or that a scan refuses and which
+  model to name; they used to say a scan was ready while it refused for lack of a grader. The window's header names
+  the remote model where it named a local profile, and the Mode line names a provider given by name alone,
+  "Remote (anthropic)", since the notice before it gives the address.
+
+- **A large scan asks its conflicts.** The question that settles a concept linked to two concepts judged apart was
+  asked only with what the pairs left of their cap, so a scan whose candidates came near the cap asked few of them
+  (19 of 54, on one scan) and left the rest to the fallback rule without saying so. Those questions now have a room
+  of their own, 11/32 of the pairs' cap by default (`tie-break-room-num` and `tie-break-room-den`), which the pairs
+  cannot take, and the pairs a group needs no longer lose room to them. The mechanism-groups record and its summary
+  line count the conflicts never asked apart from those asked and left unsettled.
+- **`locate` derives the lines a scan derived, on a scan this version made.** A concept's lines read the names its
+  quoted evidence gives, and the scan's citation check then replaces that evidence with the line a quote was found at,
+  or nothing, so `locate` read different text from the scan's and moved 14 of 250 concepts on a scan from the same
+  build. `grounding.json`'s lines section now keeps, per concept, the names of the declarations its quotes named
+  (`quoted_evidence_names`, schema 1.7.0), and `locate` reads them in place of the evidence. Names only: the quotes are
+  not stored, since the excerpt modes never read them and the check may have found they are not in the file. A scan
+  whose `grounding.json` is older is refused by `locate`, as by every command that computes over a scan.
+- **Pass 5 finishes on a large repository.** Its combination call put every load-bearing mechanism into one prompt,
+  so a scan with more of them than the drafting model's window holds (559 against a 32K window, on one scan) was
+  refused before sending and Pass 5 found no patterns. The call is now given the most central mechanisms that fit
+  the window, in their usual order, and a combination naming one it was not given is not kept. A scan that left
+  some out says how many under "Not run or capped" in its run summary, and `patterns` says it in a closing note. A
+  scan whose mechanisms all fit sends the same prompt as before.
+- **A concept's lines no longer follow an English word to a same-named declaration.** A name spelled in lower-case
+  letters alone (`a`, `by`, `labels`, `steps`) now counts in a concept's summary, technical approach or mechanism
+  sentences only where that text writes it as code: in backticks, in quotes, called, or qualified. In script code,
+  which binds short names at top level, the words "a" and "by" had stretched a concept's span past its limit and
+  onto a table at the top of the file. A name in the components or the quoted evidence counts as before.
+- **`locate` no longer records a concept's earlier lines as a range a model wrote.** Deriving a stored scan's lines
+  again counted each stored range as a model's and discarded it, so `grounding.json`'s `model_ranges_discarded`
+  grew with every rescue. The range a scan discarded is now carried over, and a concept with none gains none.
+- **Claude through Anthropic's OpenAI-compatible endpoint works again.** Every call carried a temperature, which
+  that endpoint has refused for every current Claude model since 2026-10-21, so every call failed. A refusal of a
+  temperature is now learned for the model and the call sent again without it.
+- **A direct OpenAI or Anthropic call is priced.** Prices were read for OpenRouter's model names only, so a scan on
+  either provider directly showed "price unknown", and a spend ceiling did not count its calls. Prices now come from
+  one list for every provider, each dated with where it was read. Under a spend ceiling, a model with no listed
+  price at a provider whose answers carry no cost is refused before its first call, and `scan --dry-run` says so
+  first. A price can have two tiers by prompt length, as `claude-haiku-5-5`'s does, and a call is priced at the
+  tier its prompt falls in.
+- **An endpoint that refuses a non-strict JSON schema in Anthropic's words** ("Input should be True") is now
+  sent `json_object`, then no format, as LM Studio is; it was retried as a transient failure, and every structured
+  call failed.
+- **The step after a run refused for a model nothing describes repeats the run's provider**: on `--provider openai`
+  it said `--provider openai-compatible --base-url ...`. OpenAI's catalog states no window, so a model there is
+  described once before its first run.
+- **A run's estimate is dated by the prices it used**, so a model priced recently is not called stale because the
+  shortlist's prices are older.
+- **A direct OpenAI call asks for the shortest prompt-cache retention** (`prompt_cache_retention: "in_memory"`), and
+  a model that allows only the longer one is sent again without it, which `models.json` records. Answers saved from
+  earlier direct OpenAI runs are asked for again once, since the request they were saved for has changed.
+
+### Changed
+
+- **On macOS and Linux, the program is meant to stop signaling a child process before the system can reuse its
+  number.** When the program waits for a process it started, such as the one that reads a document, and sees that it
+  has ended, it stops sending it signals and only then lets its number go. Before, on both systems, a deadline or
+  cancellation that came just as a document reader ended could be sent to processes that had since been given its
+  number. On macOS, so could one sent to other processes the program starts this way, or a stop from the window.
+  If waiting for a process to end this way fails, the program warns once and can still stop that process as before,
+  with the same risk, unless the process is traced and has only paused: then it may not be able to, and the wait may not
+  finish. On macOS, a traced process, such as one with a debugger attached, is not covered, and waiting
+  for one may not finish or may fail. On Linux, a process that asks the program to trace it and then pauses is not taken
+  to have ended, and while waiting this way works, a deadline or cancellation still reaches it. A process that
+  something other than the program collects is not covered. Windows keeps its own way of ending a process. Git
+  commands are not covered.
+- **The scan's checking model now decides which concepts are one mechanism.** The same-mechanism judge and its
+  three-way question about a conflict are asked of the checking model, a model of another maker than the models that
+  wrote the descriptions, instead of the drafting model. A checking model that cannot be shown to be another maker's
+  than every model that wrote the descriptions (its maker, or a writer's, unknown and not declared with
+  `--model-maker`) decides nothing: the concepts it would have judged are then `null` in `same_mechanism_group`,
+  with the reason in the mechanism-groups record.
+- **A conflict the two orders do not settle is left undecided.** When the three-way question is answered differently
+  in its two orders, or not answered, the three concepts' `same_mechanism_group` is `null`, and so is that of any
+  concept linked to one of them unless it belongs to a group apart from them; every link that reaches one of the
+  three is listed as undecided (`conflict_unsettled`). The scan no longer takes one of the two links by an order of
+  the concepts' text, for the three or for a concept beside them, and asks no pair that only a merge with them would
+  need.
+- **Each same-mechanism answer may run to 16,128 tokens** (`--budget-same-mechanism`, was 1,888), because the
+  checking model reasons before it answers. An answer cut at that budget is unjudged and its pair undecided.
+
+- **A scan names a checking model of another maker, or refuses to start.** Every scan now names a checking model,
+  made by another maker than every model that writes its text: by default a single-model scan's grader, else the first
+  model of another maker the registry lists on the endpoint. When none can be named (one maker's models installed, or
+  an endpoint that serves one maker's), the scan refuses before it reads a file or sends anything, says which models
+  share a maker, and names `--check-model` and a second provider (`--check-provider`, `--check-base-url`, its key from
+  its own host's variable or `CONCEPT_SCANNER_CHECK_API_KEY`, never the scan's) as the remedies; the Action has the
+  same four inputs. A model whose maker the registry cannot place does not refuse the scan, which says so and names
+  `--model-maker <id>=<maker>`. The short list's reader is its first check (PROVIDERS.md, the checking model).
+- **A checking model on a second provider is priced, capped and said.** A local scan whose checking model is a
+  remote provider's now counts that model's calls in its cost and holds them to `BUDGET_PER_OP`, `BUDGET_DAILY` and
+  `BUDGET_MONTHLY`, while its own calls on this machine stay free and never count; before, such a scan installed no
+  ceiling at all. Its opening lines add a `Checking:` line saying where the checker's calls go, and a note says the
+  code it reads leaves this machine.
+- **`distill gate`'s judge and a comparative run's grader are refused when they share a contestant's maker**, not
+  only its family: two generations of one maker's models, which the registry lists as two families, are now refused
+  before any request. A model whose maker cannot be read is not refused for it; two tags of one such model are still
+  refused as one family.
+- **A phrase the term list removes for stating a conclusion now reads `[phrase removed by the term list]`.** The nine
+  entries that name a conclusion about a mechanism used to write an engineering property in its place that nobody
+  stated; they now write that one fixed marker, which asserts nothing. Entries for a term of art keep their
+  substitutes.
+- **Characterization is sent plain JSON where a remote route would write its scores first.** A provider that
+  writes a schema's fields in alphabetical order puts characterization's scores before the fields that describe the
+  mechanism, and the scores come out different when written first. On the one route the model registry marks
+  (OpenRouter's serving of the default model), characterization is now sent `json_object` and the prompt's order
+  governs: on a 39-concept measurement its scores came within 0.05 of a local scan's, where they had been up to 0.25
+  higher, and every concept carried its two optional scores, which the schema had left empty on about half. Every
+  other call, and every local scan, sends what it sent before. A characterization an earlier run on that route
+  saved is asked for again once, since the request it was saved for has changed.
+- **A remote scan with no model named uses the local defaults' models.** On the remote catalog that has defaults,
+  discovery and drafting now default to the cloud build of the local default model, and the Pass 2 grader to the
+  cloud build of the local grader, where each was a different model before; the setup picker offers the new
+  default first. On an 80-concept bench the new grader completed every call where the old one ran past its answer
+  limit on 8, at about a twentieth of the cost. Anthropic's own API, which does not list the drafting default, now
+  drafts with the primary. A model saved with `init` or named by a flag is unchanged. PROVIDERS.md names the models.
+
+- **A scan against a paid endpoint keeps several requests in flight in the stages that sent one at a time.** Pass 2
+  classification, the same-mechanism comparison and its tie-break, the short list, and Pass 5's load-bearing and
+  scoring now send up to `--parallel-batches` requests at once on an endpoint billed per token, as discovery and
+  characterization already did. Each stage puts its results in the order a one-at-a-time pass writes them, whatever
+  order the answers arrive in, and the time left counts the width. A strict Pass 2 stop still keeps exactly the
+  batches before the first one that degraded; batches above it that were classified while it ran are kept as
+  unclassified, the error says how many, and `scan --resume` sends them again. A scan on this machine still sends
+  one request at a time unless you give or save a number.
+- **OpenRouter's built-in is 10 requests in flight.** With no `--parallel-batches` given or saved, a scan against
+  OpenRouter keeps 10 in flight (`open-router-requests-in-flight` changes that number; any other remote endpoint
+  keeps 4).
+- **A scan stopped on a hosted provider may be resumed at another width.** `scan --resume` no longer compares
+  `--parallel-batches` on a hosted provider the scanner knows by its address: a resume runs no discovery, and every later stage writes its results in the
+  same order at any width, so a scan a provider's rate limits stopped at 10 can be resumed at 4. Against a server
+  you run, on this machine or another and whichever API it speaks, the width is still compared.
+- **`patterns` and `highlights` price their time left at the width they run, in a dry run too.** Pass 5 scoring and
+  the short list were priced one call at a time while sending several at once on a paid endpoint, so the time left
+  and the dry run's estimate read longer than they were.
+- **The stages that already sent several requests at once share one way of doing it.** Discovery,
+  characterization and the other per-concept stages, Pass 3, Pass 4, file roles, locating and reading tests hand
+  out their calls through the code the newly parallel stages use, with no change to what they produce; the time
+  left for file roles, locating, reading tests and Pass 4 now divides by the number of calls that can run, not by
+  `--parallel-batches` when there are fewer.
+- **A discovery batch no longer shrinks for requests in flight.** Above 4 in flight, discovery used to send each batch
+  less of its input. A server that splits its window among its slots says each slot's share, which a batch is
+  already sized to; Ollama gives each parallel request its whole window, and a hosted endpoint divides none among a
+  client's requests. So a scan plans the same discovery batches at any `--parallel-batches`; a local scan run above
+  4 in flight now sends larger batches than it did.
+- **A warm-up loads the model without generating on Ollama, and is not sent to a hosted provider.** Before a stage
+  sends several requests at once, Ollama is asked to load the model with a request that writes no text, at the window
+  the calls will use, so a model that rambles can no longer turn a warm-up into a long call. A hosted provider loads
+  nothing per client, so it is sent no warm-up and nothing is billed for one. Any other server is sent the short
+  warm-up prompt, and its answer is never sent again at a larger budget.
+- **A stopped strict Pass 2 records how many batches above the stop it did not keep** (`not_kept` in
+  `unfinished.json`, now version 3.11.0), beside the count its error already gave.
+- **Discovery's time left is priced at the requests the server answers together**, as every other stage's is, while
+  it still sends at its width; test evidence's recorded duration again leaves its warm-up out.
+
+- **A concept's two reasoning texts are asked as required.** `noun_swap_reasoning` and
+  `observability_reasoning` are required in characterization. Asked as optional, OpenRouter's route for the
+  drafting model returned `noun_swap_reasoning` on 0 of 39 concepts where the local server returned it on 38; asked as
+  required, both returned it on 39 of 39.
+
+- **`locate` derives a stored scan's lines again, with no model.** Every run gives each concept the lines this
+  version's rule finds, with its excerpt and `grounding.json`'s record, whether or not a concept is pending, so a scan
+  made before a change to the rule can be brought up to date without scanning again. A concept whose file changed
+  since the scan keeps its stored lines, which describe the file at the scan's commit. What the scan computed from
+  the old lines (attribution, the citation and quote sections, the same-mechanism groups, the code paths and
+  `depends_on`) is not computed again. A model server is asked only when a concept is pending, so a scan with
+  nothing to locate needs none.
+- **The window's review list shows one row per concept and combination**, with Approve, Reject, Skip and Open in
+  editor on the row; a row opens to show the item in full, one at a time, and Enter opens the one in focus. The
+  filters say how many items each holds (`review --json` carries `by_status`, every status's count).
+- **A finished scan in the window leads with what it found**; the summary's lines are one click below, under Details.
+- **Each answer in the window leads with one main next step**, the others after it, and every step's command is in
+  "Show the commands" with a Copy button. A step only a script needs, waiting for a run to end, carries
+  `for_scripts` and is never a button there.
+- **The window names its fields in words, without their flags**; the command a form becomes is shown by Plan and
+  among each answer's commands. The Scan screen opens on the folder, the models and Scan, with the purpose and what
+  it reads first in one group that opens when one of them is given.
+- **Every `--dry-run` answers with its plan as a summary** (`summary`: a status and lines, as the terminal prints the
+  plan), so the window opens a plan on a short summary and folds the rest.
+- **`models --json` says where a run on the saved settings goes** (`place`: whether it stays on this machine, where
+  it goes in the Mode line's words, and the warning when it does not), and the window's header shows the model and
+  that place, with the warning as a banner. `remote` is now `remote_kind`, whether the provider is of the remote
+  kind wherever it is.
+- **All commands in the window lists the commands under the groups the terminal's help uses** (`help --json`
+  carries `groups` and each command's `group`).
+- **A run the window follows shows on every screen of it**, and the Running tab says how many are going.
+- **`review --sort group` lists together only concepts every two of which are related**, by one finding two passes
+  read or by an exact redundancy pair, as review's copies and their numbers already were and by the same rule the
+  same-mechanism groups are grown by. A concept related to two others that are not related to each other is listed
+  with one of them, chosen by the concepts' own text, where the order used to chain all three into one group.
+
+- **Each concept says which of the scan's other concepts its code relies on** (Concept schema 2.16.0):
+  `depends_on` lists the ids, `<scan_id>/<concept_id>`, of the concepts whose code this concept's code reaches
+  through the scan's dependency graph, within the same three steps a combination's code paths use. It is `[]` when
+  the graph read the concept's file and found no such concept, and `null` when the graph did not read the file (a
+  language or folder it does not encode) or the scan built no graph. Until now the key was always `[]`, written by
+  nothing. Releasing a held concept (`held --set <ref>=wrong`) writes every list of that scan again from the code at
+  the commit it scanned, so a concept whose code reaches the released one names it; when that code cannot be read,
+  every list becomes `null`.
+- **Every command that calls a model says how long it has left once it can tell**, in the same words everywhere:
+  "about 4 minutes left" for the stage running and "about 12 minutes left in all" for the run, "under a minute
+  left", and "taking longer than usual" once an estimate is spent. `figure draw`, `locate` and `combine --workspace`
+  now count their calls before they make them; `figure draw` priced only one of its two calls a concept, each at the
+  size of every concept's prompt together. A model the server has not loaded yet is counted with its load, from its
+  recorded loads on this machine. A model that has not run a stage on this machine is priced from its own calls of
+  other stages here, the tokens it writes a call at the speed it writes them, said rounded up and "(from this model's
+  other calls)"; a scan's later stages are priced from its discovery calls as soon as one ends, rather than from
+  starting rates measured on other models, which ran four to six times short for a model that thinks and up to four
+  times long for the default. A run's calls before its first priced stage, choosing what a scan reads, are no sample
+  of its stages (`calls.jsonl` marks them `setup`), so a `--time-budget` is never priced from them; until then a scan
+  reads the starting rates, and a command with none shows its elapsed time until the model's first call ends, which
+  prices the rest. A run records where it
+  sent its calls (status.json `place`, schema 1.8.0), and an estimate reads only the calls sent there, so a model
+  served by another machine is not priced at this machine's speed. Dry runs and the setup screens use the same words.
+  The range and what the figure rests on stay in `status.json` and the progress events.
+- **The window shows a running command again after the page is reloaded**, on the screen that started it, and
+  `sift ask` shows its status line while it runs.
+- **`models` and a finished scan open on one sentence too**: whether a scan can start with the models it shows,
+  with what and how long for the folder named; what a finished scan found and that it waits for your review, and,
+  for the first scan in a data folder, "Your first scan is in". Each is its `--json` answer's `headline`, and the
+  window shows the first at the top of the Scan screen and the second on the finished scan's card.
+- **`review` with no id and `status --running` open on one sentence that answers what they were asked**: what
+  waits for your review and where, or that nothing does, or that the store holds no scan yet; how many runs are in
+  progress and one run's time left, as its status line says it. The same sentence is the `headline` of their
+  `--json` answer, and the window shows it at the top of the Scans and Running screens. `review --json`'s
+  `histories` also carry `counts_line`, the line `review` prints under each history.
+- **The window reads more calmly**: the Scans table shows three columns (project, last scanned, waiting for
+  review) with each history's counts in the terminal's words; times read "12 minutes ago" with the exact time on
+  hover; a state's colour is the same on every tag; the theme offers system, light and dark and follows a system
+  change; a skip button, larger touch targets and stacked details on a narrow screen; the Running screen checks
+  once at a time and says quietly when one check missed.
+- **The window keeps its frame quiet and puts reading first**: a translucent bar that stays at the top, solid
+  when the system asks for less transparency or more contrast; tabs as one segmented control; each screen opens
+  on a large title; a project's history reads like a document, with each concept's approve, reject and skip
+  together and the bar for selected concepts floating at the bottom, where it now stays in reach while you
+  scroll; status tags as a coloured dot and a word; softer corners; and a screen you open starts at its top
+  rather than at the last screen's scroll position.
+
+- **Each concept says which group of concepts judged one mechanism it is in** (Concept schema 2.15.0):
+  `same_mechanism_group` is the id of the group's first member, `<scan_id>/<concept_id>`, the concept's own id when
+  it is in no group, and `null` when the scan did not decide. `combine` reads it, so a re-run leaves out the same
+  combinations a scan would. A scan stored before 2.15.0 is still read wherever a stored scan is read, and the
+  commands that compute over one (`combine` among them) ask for it at this version, as before.
+- **A concept's `confidence` is only what a model said** (Concept schema 2.14.0). When a model gave none, the
+  scanner filled one in from an average of the concept's scores, which nothing has shown to mean anything. It is
+  now absent, which is what most concepts will show. The two settings that set the average's bands are gone,
+  `confidence-high-floor` and `confidence-medium-floor`; a saved value for either is ignored and said once.
+
+- **Two names in one file that differ only in a symbol stay two concepts.** "x < y check" and "x > y check", or
+  "C++ parser" and "C parser", were folded into one at the end of a scan; a symbol is now part of what makes a name.
+- **Review shows two copies of a finding as one only when each matches every other copy.** Copies from two passes
+  were joined when one shared a name with a second and the second its symbols with a third, so a decision made on the
+  first reached the third, which matched it in nothing.
+- **The redundancy report no longer calls two concepts a restatement when one says "not", "never", "without" or
+  "only" and the other does not** (two that both negate, in any words, still restate each other). Such a pair is listed in `redundancy.json`'s new `declined_wording` (1.4.0) with
+  the words that differ, and is still asked whether it is one mechanism.
+- **Name attenuation reads "not", "no", "nor", "cannot" and "n't" contractions as the absence they state**, as whole
+  words as written (never an acronym such as NOR, never part of a name such as NoSQL), so "does not cache" under a
+  name that says nothing of it is reported. The concept's `name_attenuation` record carries `schema_version` 1.1.0.
+
+### Added
+
+- **`sample` puts a sample scan in the data folder**, so a review can be seen before scanning anything: a scan, made
+  with this program, of the public open-source cache library go-tinylfu. The window's Scan screen offers it while
+  nothing is stored, and `review` offers it as a step. A sample already there is left as it is, with every decision
+  made on it.
+- **A conflict between a scan's same-mechanism answers is asked once more, as one question.** When a concept is
+  judged one mechanism with each of two concepts that were judged not one, the three are shown together and the model
+  answers which of the two it is, or neither, with a quote from each side; an answer whose quotes are found sets the
+  other link aside, and a conflict not settled is grown as before and counted. A conflict is any third pair asked and
+  not linked, and the question says only that the two have not been found to be one mechanism. Since the model
+  favours whichever of the two it is shown first, each conflict is asked twice, the two shown one way and then the
+  other, and an answer counts only when both give it; a conflict answered differently in the two orders settles
+  nothing and is counted. Which concepts share a group no longer depends on the order the model listed them: groups
+  are grown in an order each concept's own text sets, so renumbering the concepts moves no group. `mechanism-groups.json` lists the settled ones in `tie_break_rows` and counts them in
+  `tie_breaks` (`orders_disagree` among them), and the run summary counts conflicts settled and left.
+- **A scan asks which of its concepts are one mechanism described twice.** After the gates, each pair of shipped
+  concepts that cite one file and that a relation reading no model links (their lines overlap, their names or
+  summaries restate each other) is asked once whether the two describe one mechanism, with a quote from each. A
+  group is a set of concepts every pair of which was asked and said yes with both quotes found: a pair a group needs
+  that no relation admitted is asked before the group forms, within the same cap, and a pair still unasked keeps the
+  group apart. Pairs citing two files are
+  counted and not asked. What it asked and found is written beside the scan as `mechanism-groups.json` and is a
+  row of the run summary, with a count of impossible triads: three concepts whose three answers cannot all hold (two
+  each called one mechanism with a third and not with each other), counted and never resolved. The stage runs on every scan by default, and `--no-mechanism-groups` (or the `G` switch on
+  the setup screens) skips it, leaving every concept's `same_mechanism_group` `null`, not decided, and Pass 3
+  combining without groups; `--budget-same-mechanism` bounds each answer and the `same-mechanism-max-pairs` setting
+  how many pairs a scan asks (652 by default, over which the best-covered pairs are asked first).
+- **Pass 3 does not spend a combination on one mechanism described twice.** A candidate holding two concepts of
+  one group is not asked about, two candidates whose concepts are the same groups are asked once (the higher
+  scored), and the spread across concepts counts a group as one concept. The run's log counts both.
+- **`concept-scanner --version`** prints what `concept-scanner version` prints first: the version, its commit and
+  build time, and the default models. It was refused as an unknown flag.
+- **The window names a scan's fields in plain words.** The scan screen's fields read "Folder or repository",
+  "Purpose", "Behaviours", "How much of the project to read, in percent", "Always read these files", "Leave these
+  out" and so on, each with the flag it becomes after it in small type, where they read `repo-url-or-path`,
+  `--intent`, `--behaviour`. `help --json` carries the word as a `label` on each such argument and flag, and the
+  terminal's setup screen and the window read the same ones. A flag with no label is shown as its flag, as before.
+- **The time the chosen profile would take stands beside the Scan button**, in the words `models` gives it. It was
+  inside the text of the Profile menu's options.
+
+### Fixed
+
+- **`review`'s closing tally counts an exported item as exported, not as pending**, so the terminal and the window
+  give one count.
+- **A scan of a folder outside git no longer warns about git blame** at its end.
+- **Dark mode draws checkboxes and other controls dark.**
+- **A first scan has a whole-run time left long before it ends.** It read "rest unknown" until the step that
+  decides which concepts are one mechanism had counted its pairs, which on a first scan of a large repository could be
+  most of the run. That step and Pass 5 are now priced at the most they can take until their counts are known, as
+  Pass 3 already was, so on one first scan the figure appeared 38% of the way through rather than after 69%. The
+  figure can still run short where a stage is priced from the model's other stages.
+- **A label or an answer a run never gave is a count.** `summary.json`'s score spread lists how many concepts each
+  classification label was given, every label the grader may give listed so one never given reads 0, and how many
+  concepts are left without each text answer of characterization that nothing refills (`missing_text`), so a provider
+  that drops a field is seen on the run it happens on. Nothing decides on either count.
+- **`mechanism-groups.json` says why two concepts stayed apart.** It lists every pair the same-mechanism stage asked,
+  with the verdict, whether each quote was found, whether it linked and why it is unjudged when it is; a record
+  written before this reads as not recorded, and a link that stands while the two concepts' groups stay apart is marked
+  so. When the stage has more pairs than it may ask, a pair whose lines overlap is
+  asked before one only a name relates.
+- **A concept says whether the product's code reaches its file.** `show`, `review` and the window give each concept's
+  place a "Reached" line: the product's code reaches the file, nothing the product ships reaches it, or not known, with
+  why. A scan already worked this out for its corroboration gate; it is now kept in `grounding.json`'s lines record. A
+  scan stored before this says nothing, nor does a concept drawn from documentation; a concept `locate` moves to another
+  file reads "not known" with why.
+- **A concept in a shell script gets its function's lines, and a concept's lines narrow to what its evidence quotes.**
+  A shell script was a language no line reader read, so every concept found in one shipped with no lines; its
+  functions are now read by their line pattern, here-documents, here-strings and arithmetic read as the shell reads
+  them. Where a concept's text names several declarations and its quoted evidence sits in some of them, its lines are
+  those, not the span enclosing every name; a quote of a body that calls other functions keeps the function it is in.
+  `grounding.json` counts them as `quoted_span` and keeps which declarations held a quote (`quoted_evidence_in`). On the two stored 2026-11-18 scans of one repository, 29 and 39 shell concepts gain lines.
+- **A scan no longer reads minified or vendored files as the project's own.** A script or stylesheet with a line longer
+  than `sift`'s minified measure, and a file the repository's `.gitattributes` marks `linguist-vendored` or
+  `linguist-generated`, are left out with their reason and counted, so a bundled third-party library no longer ships as
+  the project's mechanisms. A scan of a subfolder applies the repository's attributes above it too, and the files appear
+  in the list of what a run left out. A file with a generated marker is still collected, and `sift` still advises its
+  drop.
+- **The whole scan's time left counts every stage that can run.** The step that decides which concepts are one
+  mechanism ran rounds after its first that no estimate held, an hour of one scan; Pass 4 had no estimate, so a scan that
+  ran it read "rest unknown" until it began; Pass 5 scoring was counted at one call where it makes one a candidate; and the
+  distinctiveness axes' count, which can only fall once the quality gates run, was read as a lower bound. Each is now
+  counted at the most it can take until its count is known, then exactly.
+- **A stage a model has not run yet is priced at the length of its own answers.** Before a model had made a stage's
+  calls, its time was priced from the model's average call of earlier stages, so a stage whose answers are long read
+  as short: characterization read a third of its time on one first scan. Each stage now carries a measured answer
+  size, and the model's earlier calls set the scale. A person can change each size under its `answer-tokens-...`
+  setting.
+- **A stage that makes more model calls than expected no longer reads as nearly done.** Pass 5's load-bearing step
+  could make many more calls than it was counted at, and past that count its time left read nothing and the whole run
+  "about 1 minute left in all" for over an hour. Load-bearing is now counted at one call a mechanism, which no
+  recorded run has gone past, and any stage past its count is priced at the most it can still take. A stage at
+  exactly its count keeps its "no longer than" figure while it runs, since it may still make another call.
+- **A finished scan says it is saving.** Its last half minute or so, writing each concept, held concept and
+  combination to its own file, read only "working". It is now a stage, "Saving the scan's records", counted in those
+  files, with its own time left once a few are written.
+- **A running scan's "at least ... left in all" figure is a lower bound.** While a stage could not be priced yet, the status
+  line added up the whole scan's estimate and called it "at least", although stages not yet started were priced
+  from the starting figures, which are set high on purpose, and the current stage from its first calls, which can
+  be its largest. One full scan read "scan at least ~7h 41m" with 45 minutes left. The figure now adds, for each
+  stage, its remaining calls at the quickest such call an earlier run on this machine made, and leaves out what it
+  cannot bound that way; when nothing can be bounded the line says "rest unknown", which is what a first scan on
+  a machine will usually show. `status.json`'s schema does not move for this: no key or value is added or
+  removed, and beside "at least" it now carries no `scan_eta_low_s`, `scan_eta_high_s` or `scan_eta_basis`, as
+  when the rest is unknown. A scan whose every stage is priced shows the same estimate as before.
+- **Pass 5 reads a README's product direction only from a section about it.** A direction keyword such as "vision"
+  or "roadmap" was found inside other words ("provisioning", "revision", "division"), so unrelated text was given to
+  `--patterns` as the product's direction. Keywords are now matched as whole words.
+- **`locate`, `combine --workspace` and `patterns` read a stored scan of documents as the scan read it.** A scan
+  of a folder of documents reads every folder in it, including ones named like a repository's tests, examples,
+  vendor or build folders; the commands that read a stored scan's files again left those folders out, so they could
+  not find, re-read or offer a document the scan had read there. They now read the folders by the kind of source
+  the scan's concepts record.
+- **Code in one project of a repository is connected to code in another.** When a repository holds a project
+  inside another of the same language (a folder with its own `requirements.txt` or `package.json`, say), every
+  dependency between the two was lost while the scan built its graph of the code, without a word, so code paths and
+  the combinations that rest on them could not cross between the projects. On one repository with three nested
+  Python projects, 62 such dependencies are now kept where none were. Each is read as the calling file's own project
+  resolves its imports, so where both projects have a module of one name, a file is linked to its own project's. A
+  dependency the graph cannot place is now counted and said in the run's log rather than skipped.
+- **A source file that is not text is not sent to a model, or counted as read.** On a scan with one model, a file
+  with a source extension whose content was UTF-16 (as some Windows tools save a script) or binary was put in a
+  request as it was and recorded as read, though no model could read it. It is now left out of the call and counted
+  among the files that could not be read, as a scan with two models already refused it, and the run's log names the
+  file and why. Saving such a file as UTF-8 has it read.
+- **A scan of documents reads a folder whatever it is called.** `scan documents:<path>` converted every document and
+  then left out the ones under a folder named `build`, `dist`, `coverage`, `vendor`, `third_party` or `node_modules`,
+  as a scan of a code repository does, while the record beside the scan said they were read. Every folder of a
+  person's documents is now read.
+- **A fetched source over a limit is removed, and the refusal says which limit to raise.** A repository cloned from an
+  address and refused for holding more than `max-repo-size` bytes or `max-file-count` files stayed in the data
+  directory, and the message named neither setting. What was fetched is now removed, the message names the setting,
+  and its next step is the flag that raises it.
+- **Two scans fetched into one folder at once no longer run over each other.** A second scan of an address, or of
+  another address ending in the same name, started while the first ran cleared the folder the first was reading. The
+  second is now refused, naming the first's process, as a second scan of a source that holds other people's words
+  already was.
+- **A Word document whose body has another name is read.** The reader looked for `word/document.xml` alone, and some
+  programs keep a `.docx` body in a part of another name, which the file's own relationships name; such a document
+  was reported as not a Word document. The body is now the part the relationships name.
+- **A link to a folder is reported as a link.** A link to a folder inside a scanned folder was counted with pipes,
+  sockets and devices. It is now counted with the links, as one a scan does not follow: the folder's files are read
+  where they are when they are inside the scanned folder, and by a scan of that folder otherwise.
+- **A scan id that is not stored is refused in one plain line**: the id as given, that it is not a stored scan, and
+  the folder that was looked in. It was the file system's own error for a `metadata.json` that is not there. The
+  steps under it are unchanged.
+- **The window brings a command's card to you when it starts.** The card is drawn after every screen, so pressing
+  Scan or Plan on a long form changed nothing in view. It now takes the focus and is scrolled to the top of the
+  window once it is shown.
+- **The window's files card says its summary once.** `sift --json` gave the first two lines of its summary again as
+  its notice, and the card drew both. `sift`'s notice is empty now, and `sift ask`'s is the model's own line.
+
+- **The window's models card shows whether a scan reads every file with both models, and lets you change it.** A
+  multi-model profile, the one recommended on a machine with a lot of memory, kept `--multi-model` on every scan the
+  card planned after any model was edited, with nothing on the card to show it or turn it off. The card now has a
+  "Read every file with both models" checkbox beside `--multi-model`, set from what `models --json` answers; editing a
+  model keeps what the checkbox says, and if asking for the new choice fails, the checkbox returns to the choice in
+  force.
+- **The readiness check asks the model server whether it is up, every time.** It reused the version a run had already
+  read, so a server that stopped between choosing a provider and the check was reported as "could not confirm the
+  model server is idle" and the run continued, where it should stop and say the server is down; and a server
+  restarted on another version during a long scan was recorded at the old version. The check and the server record a
+  scan writes at its end now ask the server.
+- **A held concept's corroboration detail no longer calls a refused axis unscored.** A distinctiveness score the model
+  refused as not describing the code is not a score the gate could have raised, but the detail named it with the
+  unscored axes and said that even their highest scores would not have kept the concept, which could be false. The
+  detail now names only the axes the gate could have raised, says separately that an axis was refused, and is
+  correct however many corroborating axes the gate is set to require.
+- **A connected source's fetch waits a bounded time and says truthfully whose wait it was.** A fetch retrying a busy
+  or failing provider followed the model request backoff, so a wait could grow to minutes and a network error was
+  retried with no cap; every wait is now capped. The message that a fetch "waited out as it asked" now says so only
+  of waits the provider asked for, and a `Retry-After` too large for a duration, infinite or not a number no longer
+  slips under the cap.
+- **Test pairing finds the tests it found before in two layouts.** A test file under a `__tests__` folder whose name
+  carries no `.test.` or `.spec.` marker is paired with the module it is named for again, since the test runner treats
+  every file there as a test; and a test folder that is a link to a folder inside the repository is followed again.
+- **The window shows a combination as the terminal does.** A combination's card showed only its summary and how it
+  was grouped with others; the terminal's review also showed its engineering signals, its key insight, why its
+  concepts were grouped and which concepts it is built from. Both now draw it from the same sections, which
+  `review --json` publishes as `combination_sections`. `combine`'s listing prints a summary whole, where it cut a
+  long one partway through a character.
+- **A scan of a repository URL no longer names the wrong people as a concept's contributors.** Such a scan clones
+  only the latest commit unless `--full-history` is given, and in that clone git blame credits every line to that one
+  commit, including lines written long before it. A concept whose lines reach back past the start of the clone's
+  history now carries no contributors, and the authorship line counts it as "shallow clone". Scan with
+  `--full-history` to attribute it.
+- **An archive whose declared sizes add up past the largest 64-bit number is treated as a zip bomb.** The sizes
+  were summed without a limit, so a crafted archive could wrap the total to a small number and pass the
+  compression-ratio check, both where `validate` flags suspect archives and where a Yarn cache zip is opened for
+  its license. The total now stops at the largest value, which is past any ratio.
+- **File proximity no longer makes two concepts a candidate combination on its own.** Two concepts in different
+  folders of one project counted as close whenever they shared the project, so in a repository with one project, or
+  one whose code all sits under one folder, every pair was a candidate on proximity alone and none was told apart.
+  Two folders of one project now count as close only where they meet below the project's own folder, and a shared
+  folder ranks a pair that something else links (a category that complements, shared components, or one's outputs
+  feeding the other's inputs) and is never a reason by itself; two concepts of one file still are, which is read
+  from their files whatever the proximity weights are set to. `combine`'s note on concepts with no characterization
+  says such a concept is paired only with one in its own file. Measured with no model on 26 stored scans: no pair
+  of any stored combination loses its link to the first rule, and with both the candidate graph loses 45% of its
+  edges on characterized scans, while of the stored combinations among the 50 candidates `combine` asks about, 7 of
+  331 (2.1%) leave that list and 24 others enter it.
+- **The window measurement no longer reads a server's cut as a window it does not have.** It read a cut prompt's
+  window only when it was a multiple of 256, an assumption no server source supported, and it read any shortened
+  prompt as Ollama's halving cut, so a server that keeps its window's end (a rolling window, LM Studio before 0.4,
+  other OpenAI-compatible runtimes) at a real 8,192 tokens was recorded at about 16,376 and prompts were sized for
+  it. A halving reading is now read back from Ollama's own cutting rule, exactly for an even window and at most two
+  tokens over otherwise, and then put to the server with one more prompt, between what it read and the window that
+  reading implies: only when that prompt is read whole is the window recorded. Otherwise the window is unknown and
+  the run asks for it, as for any other cut. A measurement that meets a cut now sends four prompts, not three.
+- **A scan's local record is trusted by every command that reads it, or by none.** The record beside each scan that
+  names the folder it read (`local.json`) was checked against this machine's own record of writing it by `show` and
+  `combine`, but not by `review`, a re-run step, or the folder `validate` offered as `--workspace`. Where the data
+  folder sits inside the scanned repository, which could have planted that record, every reader now refuses one
+  this machine did not write: it names no folder, and a warning says why. `locate` also records where each concept it
+  moves to another file now sits, so `combine` places that concept in its project without `--workspace`.
+- **`combine` scores file proximity as the scan did, even with no copy of the source on this machine.** Which
+  project a file belongs to is read from the manifests in the scanned folder, and a scan of a repository's address,
+  or of a folder that has since moved, left `combine` none to read: every file was taken as one project, so two
+  files of different projects were scored as close, which changed the candidates, their order, and whether a saved
+  answer could be reused without asking again. Every scan now records where each concept's file sits, its project
+  and its folder, in `projects.json` beside the scan, and `combine` reads that record and no folder in its place.
+  Over a scan history it reads the record of each pass whose concepts it combines, the earlier passes included, and
+  places a concept whose file a later pass saw renamed; a pass none of whose concepts is combined (one interrupted
+  before it wrote its union, say) is not read. `combine` refuses a scan made before this release, which has no
+  record, and says to scan the repository again, with the command that does it.
+- **`distill gate` refuses a judge that is another tag of a contestant's model, even when the model registry does
+  not list that model.** A model the registry does not list now belongs to the family of its name without the tag,
+  so judging `example-model:14b` with `example-model:32b` is refused, while two differently named models are still
+  judged and the run says that their families were taken from their names. The refusal names both models and both
+  families, and it comes before any model is asked anything.
+- **Code copied by hand into a folder named `vendor`, `.bundle`, `Pods` or `bower_components` is left out again.**
+  A gem's `lib/mygem/vendor/` or a Composer project's `src/lib/vendor/` was read as the repository's own code. Such
+  a folder is read as first-party only where the project's own toolchain builds it as source, which is Go's alone.
+- **A folder named like a tool's dependency or build folder in another letter case is read.** `pkg/pods/`,
+  `src/Models/Vendor/` and `Build/` were left out on every system, Linux included. A tool writes its folder in its
+  own case, so those names are now matched exactly.
+- **A named pipe, socket or device in the tree no longer stops a scan, whatever it is named.** Collection waited
+  forever on a pipe, and every file with no known extension was opened and read up to the read cap before
+  `--exclude` and `--only` applied. Such a file is now left out and counted, and a file is read for an interpreter
+  line only when it is a regular file, after the person's own filters.
+- **A file in a reached Go package is no longer called one-off** because of a negated build tag (`!windows`,
+  `!cgo`), because its package is in a nested module, or, on a scan of a subfolder, because its path was read from
+  the wrong folder. A package comment under a negated tag is no longer dropped either.
+- **A JavaScript workspace member is licensed from its workspace's lockfile.** With the lockfile at the root, a
+  concept importing a GPL package reported `License check passed`. A member now reads the root's lockfile as Node
+  resolves from its folder, and a Node project with no lockfile reports an import it cannot resolve as not read
+  rather than passed.
+- **A scan of a folder inside a Go module or a JavaScript package reads that project**, up to the repository's
+  top, where every concept was null and the summary said nothing the scan read belonged to a project.
+- **A JavaScript project installed with yarn or pnpm is license-checked.** Only npm's
+  `package-lock.json` was read, so a concept in a project locked by `yarn.lock` (classic or berry) or
+  `pnpm-lock.yaml` (lockfile versions 6 and 9) that imported a package was not analyzed. The lockfile now gives
+  the packages and their versions, and each license is read from the package's installed `package.json` in
+  `node_modules`, found as Node finds it from the importing folder, through pnpm's links and never outside the
+  repository. A workspace's members are read from `package.json`'s `workspaces` for yarn and from
+  `pnpm-workspace.yaml` for pnpm. Where `node_modules` is not installed, a package the lockfile records is listed
+  with its license not determined (`unknown_no_data`), and a warning counts them. A folder holding more than one
+  lockfile reads the one its installer wrote, told from the state the installer leaves (npm's
+  `node_modules/.package-lock.json`, yarn's `node_modules/.yarn-state.yml`, `node_modules/.yarn-integrity`,
+  `.pnp.cjs` or `.pnp.loader.mjs`, pnpm's `node_modules/.modules.yaml`); with none installed it reads npm's, then
+  yarn's, then pnpm's, and a warning names every lockfile there; and where that state names a tool whose lockfile
+  is not there, or two tools, the project is reported as not analyzed rather than guessed. A Yarn Plug'n'Play
+  project, which has no `node_modules`, takes each license from the package's zip in its `.yarn/cache` (or the
+  cache folder `.yarnrc.yml` names inside the repository), opening only that zip's `package.json` and never a zip
+  past the zip-bomb ratio; a zip missing, refused or unreadable leaves its package `unknown_no_data`, counted. A
+  name locked at several versions is read at the version the project's own declaration resolves to, versions
+  ordered by semver; for a name the project reaches without declaring it, every copy it reaches is read and the most
+  restrictive license stands, or the license is unknown where any copy could not be read. An aliased dependency
+  (`"string-width-cjs": "npm:string-width@^4.2.0"`) is read under the package's own name; a workspace package
+  another member depends on with `workspace:^`, `workspace:*` or `workspace:~` is read from the folder its lockfile
+  entry resolves to; and a `#` comment after a value in `pnpm-workspace.yaml` or a pnpm lockfile is not part of the
+  value.
+- **Importing a Node built-in by its bare name no longer leaves a concept unanalyzed.** In a project with no
+  lockfile, `import fs from 'fs'` or `'fs/promises'` was read as a package nothing records, so the concept's
+  `license_risks` was null; only the `node:` form was recognized. The bare names are Node's own list of its
+  built-in modules. A module Node provides only under `node:` (`node:test`) is still a package when written bare.
+- **The license summary no longer says it passed when a concept imports a dependency whose license was not
+  found.** Such an entry (`unknown_no_data`) was left out of `license_stats.unknown_count` and of the summary's
+  count of licenses not determined.
+- **Every answer that names a concept, a combination member or a document by ID reads a completed ID the same
+  way.** Pass 3's combinations, Pass 5's answers keyed by concept ID and the documentation match still required an
+  exact ID, so a model that wrote out the name a cut ID ends in lost a combination member, a whole batch's keyed
+  answer, or a document match. All of them now resolve an ID the way load-bearing answers do.
+- **A concept's ID no longer carries a term the output guard replaces in its name.** The ID, which is also the
+  concept's filename, was built from the name before the guard cleaned it.
+- **A load-bearing or combination answer that completes a concept's cut ID now counts.** A concept's ID carries
+  its name cut to 40 characters, often mid-word, and the model wrote back the whole name it read there, so the
+  answer was rejected as naming no concept it was asked about and the concept went unjudged. An ID that keeps
+  every character of the one shown and continues it now names that concept; one that changes any character is
+  still rejected. The IDs a scan writes are unchanged.
+- **The license check no longer says it passed over projects it never read** (Concept schema 2.13.0). It read
+  only a `go.mod` and a `package.json` at the top of the scanned folder, so a Python, Rust, PHP, Maven, R, Ruby,
+  CocoaPods or Bower project, a module below the top, and a scan of a folder inside a module were all reported as `License check
+  passed: 0 dependencies analyzed`. It now reads each project the scan's files belong to, each in its own folder,
+  after collection, so a folder the scan skips (a dependency folder among them) is never a project. A project of
+  an ecosystem this build does not read is an entry of `dependency_map.errors`, and the `License:` line says
+  `License check incomplete` and names it (`... reads go and node projects, not rust, so the rust project at
+  Cargo.toml was not analyzed`). The line says `passed` only when every shipped concept's imports were read and
+  no project failed; otherwise it counts the concepts whose imports were not read. The warning that only the
+  top's manifest was analyzed in a workspace or a multi-module repository is gone, since each module and package
+  is now analyzed. A JavaScript or TypeScript file's imports are read by the same reader the scan's other
+  JavaScript readers use, so an import written in a comment or a string is no longer counted.
+- **Lowering the minimum synergy ships the combinations held below it, without asking the model again.** A
+  `combine` run that shipped nothing suggested `--combination-synergy-floor <value>`, and the run it suggested
+  skipped every candidate asked before, the ones held below the minimum included, so it recovered nothing. An
+  answer held below the minimum is now kept with a digest of what decided it, and a run at a lower minimum ships
+  it from what was saved, with no call, when the question it would ask is unchanged: the same model and settings,
+  the same system prompt and the same concepts. Where one of those changed, or the answer was saved under
+  `--two-phase` (which keeps no digest), the candidate is asked again within `--combination-max-candidates`, and
+  the run says which input changed. A run whose only work is shipping saved answers asks no model and works with
+  the model server stopped; on a local server it then says the model as served and its context window were not checked. A held answer keeps the context window it was asked at (`answer_num_ctx`), so it is compared at that window with no server, and a `--dry-run` decides it too. The suggested
+  step is now a value computed from the saved answers that runs as given (for example
+  `combine <scan-id> --combination-synergy-floor <minimum>`), and is not offered when no saved answer would ship at a
+  lower minimum; `held` offers the same step, counting only the answers that run can ship, and so does a scan's closing list. A replayed answer is cut to the size limits in force, and `combine` says what a limit cut. The run's summary and `--json`
+  count what it shipped from saved answers apart from what it asked (`replayed_count`, `asked_count`,
+  `asked_again_count`), and `--dry-run` does too (`replayed`, `asked_again`), pricing only the calls. Raising the
+  minimum never removes a stored combination or its decision. A candidate's question is now built from its
+  concepts alone, in the order their ids sort, so a decision that moves a concept in review no longer changes it.
+- **More next steps lead somewhere true.** A held candidate whose set is already a stored combination is no longer
+  offered to be asked again (its row is retired). `locate` rejects unplaced concepts by the ref `review` accepts and
+  leaves approved and exported ones out. Refusing a decision on an exported item offers its export only when the
+  export would change, and the window offers a changed combination's export as it does a concept's. A scan that
+  failed with `--verbose` is no longer offered the same line to run. A suggested command keeps the flags and
+  arguments you typed, and a mistyped command under a group is suggested under `--json` too. A `sift` step keeps
+  your `--keep-dir`, `--exclude` and `--only` values; a missing scan is refused before its `--workspace` is asked
+  for; and `cache clean` that freed only temporary files no longer says the next scan asks the model again.
+- **The values next steps offer come from their sources.** After a Pass 5 run that kept no pattern, `patterns` and
+  a scan's record offer the largest `--min-pattern-score` step at or below the best score the run dropped, and none
+  when nothing was dropped, where they offered 0.4 whatever the scores. The lower minimum synergy `combine` and
+  `held` offer never falls below the setting's own minimum, and the step names its stage as a scan's record of what
+  it left out does. Every `combine` step, `held`'s included, keeps a `--combination-synergy-floor` in force. A step
+  for a document not read names the kinds the reader takes, a refusal of piped input names the program as you
+  called it, and `--rename`'s placeholder reads `c<n>=<new text>` for any part, which the window now opens as a field.
+- **Overlapping combinations are listed together in review, and a re-run leans toward new groups.** `review` lists
+  a combination with the widest combination that holds all its members, in the terminal, `--json`
+  (`combination_groups`) and the window alike; nothing stored or exported changes, and each is decided on its own.
+  `combine`'s choice of candidates counts the concepts the scan's stored combinations already join, so a re-run asks
+  about groups not yet combined first. A candidate `held` says combine asks again (a call that failed, an incomplete
+  answer, one below the minimum its row did not keep) now takes the cap ahead of any new candidate, the highest graph
+  score first, and the run and its `--dry-run` count those apart from saved answers. A fold into a combination an
+  earlier scan of the history holds names that scan. Declining `update`'s install prompt ends with its next steps, and a command mistyped under a group
+  (`accounts sigin`) is suggested with no flag too.
+- **A failure's first step no longer runs the line that failed.** When nothing more specific recognised a failure,
+  its first step carried the line you typed as runnable `args`, so following it repeated the failure. The line is
+  now shown in `command` for you to change, with no `args`.
+- **`held` refuses a scan that is not stored.** It exited 0 saying nothing was held back; it now exits 1 and lists
+  the stored scans by the id to give.
+- **`upload read`, `update --auto-check` and `help <command>` show the same next steps at a terminal as under
+  `--json`.** `upload read` had none of its own: it now offers to keep a document it read in an upload, and for one
+  it could not read says why, a PDF with no text layer needing its text recognised first.
+- **A local scan's estimate prices classification on the model it calls.** On Ollama the forecast priced the
+  classification stage on the default grader while every call went to `--secondary-model`; the comparative
+  judge's grader read the same default.
+- **An answer quoting code with quotation marks in it, holding a raw tab, or missing the comma before a key, is
+  repaired instead of lost.** A characterization quoting a line such as `if v != "" {` without escaping its
+  quotation marks, or with one of the other slips, lost its engineering axes; each is now repaired before the
+  answer counts as a failure, only where the repair is what makes it parse, and a quoted line is kept exactly as
+  written.
+- **Semantic batching reads every project in the repository, wherever it sits.** It read one language per
+  repository, chosen from a project file at the root, so a repository whose `go.mod` (or other project file)
+  sits below the root, one with several modules, or one with projects in two languages side by side skipped
+  semantic batching or grouped only part of its code. Each file is now read with the project it belongs to, the
+  nearest folder above it holding a project file for its language, at any depth, so every project the scan's
+  files belong to is grouped by meaning in its own folder, in any number of languages. A Go file under no
+  `go.mod` is batched by size, as every file without a semantic group is. The Avenue B line and the run's
+  `summary.json` name each language read (`semantic_batching` is now a list, run summary 1.11.0), and a scan
+  stopped by an earlier version is refused for `--resume` as another version's record.
+- **Pass 3 asks about different neighbourhoods.** The larger candidate combinations were grown from the first two
+  seed pairs only, so on a large scan most of the candidates asked about held the same two mechanisms. Every seed
+  is now searched before the candidates are chosen, and a combination met from two seeds is grown once, so a
+  larger `--combination-max-components` stays fast.
+- **`combine`'s next steps lead somewhere true.** It offers to characterize the concepts again first only when no
+  candidate was found or some concepts have no technical field, components or inputs and outputs, with the scan's
+  folder filled in; a run whose every candidate was asked before leads with `held <scan-id>`, which it now prints;
+  and the step that raises `--combination-max-candidates` never offers more than the setting's maximum of 500.
+- **`patterns` exits with an error when its combination discovery fails, and the window shows the run failed.** A
+  failed combination call, or an answer that could not be read, used to report zero patterns and replace the
+  patterns and `synthesized_at` a completed run had saved. The scan now keeps them, gains no `synthesized_at` on a
+  first run, and still counts the failed run's spend in its cost; the error's first step runs `patterns` again and
+  says the previous patterns were kept. A scan with `--patterns` records Pass 5 as not finished, as it already did
+  when the load-bearing stage failed.
+- **A Pass 5 run that keeps no pattern says why.** `patterns` offered a lower `--min-pattern-score` after every such
+  run and said the weaker patterns were kept below the threshold, which drops them, and offered it when no
+  candidate had been scored at all. It now offers one only when candidates were scored, and says how many and that
+  they were dropped. A scan with `--patterns` that keeps none says so in its summary, with the same step.
+
+### Changed
+
+- **Judging a hold wrong releases the concept, with no second scan.** A concept held back by the score, textbook or
+  corroboration gate was recorded as a line in the ledger and lost, and the only way to get it was a new scan, which
+  takes hours and need not find it again. A scan now keeps each such concept whole, with its lines, checked citations
+  and contributors. `held <scan-id> --set <ref>=wrong` moves it among the shipped concepts, pending review; a scan
+  history's review includes it. `review <scan-id> --why <ref>` and the window's Held back tab show one in full. A hold
+  on a concept that was defective rather than judged, such as one citing a file that does not exist, releases nothing.
+  The next steps no longer offer a re-run with `--include-textbook`; the flag stays.
+  `review --why` takes the ref `held` prints, on a scan history too, and a released concept reads as released. A scan stored by another version
+  shows its holds and offers no judgment it would refuse, and a scan stored before held concepts were kept says there is nothing to release.
+- **Review shows what the record holds, and no longer shows the average.** A concept's specification now shows the
+  problem it addresses, each distinctiveness axis with the model's reason, and each mechanism's evidence according to
+  whether its quotation was found in the file. The confidence tag, the average and the weighted score are gone from
+  review, the scan's output and the summary, whose table is now ID, name, technical field, location and review state.
+  The `confidence` field of the JSON output is unchanged.
+- **`concept-scanner --help` lists its commands in groups**: the ones to start with, the other commands for a scan,
+  the program's own, and the measurement commands. They were one alphabetical list beside a second, shorter list
+  in the description, which is gone.
+- **The window shows a rule between two fields only while the form breaks it**, and says it to a screen reader
+  then. All of a command's rules were listed under its form before anything was typed.
+- **The window draws what a screen is for before what to do next.** The Running screen lists its runs first, and a
+  scan history shows its notice, then what was found, then its next steps.
+- **A command no longer prints `INFO starting command=...` when it starts.** The record of the version that ran is
+  written into a run's log, for the commands that keep one, and to no terminal.
+- **JavaScript, `.mts` and `.cts` files are read for semantic batching, the code path and the reach rule, and
+  TypeScript types, interfaces, enums, classes and constants are part of the dependency graph.** The encoder these
+  steps use (go-pbd, now v1.2.0) reads them, and links a TypeScript name by what its file imports rather than by a
+  guess from the same folder. On a large TypeScript repository semantic batching sees about twice the declarations
+  and its prompts grow by about a tenth; on the repositories measured, far fewer pairs of concepts are "not known" to
+  the code path (most of them were in JavaScript files), and more are connected. Python module-level values are
+  part of the graph too. Go repositories are unchanged.
+
+- **A score answered above 10 is counted in the run's note.** A model's score past the 0 to 10 scale is read as 1,
+  as before, and the note now says how many were ("N scores answered above 10, read as 1") apart from the scores read
+  as tenths.
+- **The model load time the run prices a load at says which server version it was measured on.** A scan on another
+  version of the model server says the figure may not hold there, as the other stored figures already did.
+- **`tiers` identifies a corpus by the folders collection reads.** Its corpus identity now leaves out the folders a
+  scan leaves out by name, generated and dependency folders included, so a repository holding such a folder gets a
+  different corpus identity than before, and arm records made by an earlier build are reported as not comparable.
+- **A combination says whether its concepts' code is connected, and connected pairs rank higher** (combination
+  schema 3.2.0). Each combination carries `code_paths`, one entry per pair of its concepts: the chain of declarations
+  from one concept's code to the other's through the scan's dependency graph, how many steps it takes and whether a
+  step was matched by name or by type; or that the graph holds no such chain within the bound; or why it cannot
+  say. No chain is not the same as never meeting: two parts that meet through a network call, a queue, dependency
+  injection, reflection or a shared store have no edge in the graph. A connected pair is now a combination candidate
+  of its own and scores higher, so `graph_score` and `candidate_rank` move; review in the terminal and in the window
+  shows each pair's path. `--code-path-weight` and `--code-path-max-hops` set the two values, as Settings does.
+  A held-back candidate shows its paths too, in `held` and the Held back tab, whether or not the model answered
+  (its row in `held --json` carries `code_paths`). The run summary and `combine` count the candidates asked about
+  by their paths: connected, not connected within the bound, or not known (`combination_paths`). `combine` on a
+  stored scan reads each scan's code at the commit it scanned, never the folder as it is now: it checks the commit
+  out into a temporary folder from the repository the scan read, and a pair is answered by a scan whose tree holds
+  both concepts' files. A scan whose tree is not on this machine, or which recorded no commit, says so as the
+  reason its pairs are not known. A combination narrowed to some of its candidate's concepts carries only its own
+  pairs, and one shipped from a saved answer carries the paths of the run that shipped it. Two concepts whose code
+  holds one declaration, because both name it or at least one is read from its whole file, are shown as sharing a
+  declaration and add nothing to the score: their code overlaps, which is not a path from one to the other, and such
+  a pair is often one mechanism described twice. The counts give them their own number (`shared_declaration`).
+  Each answer records the bound it was searched within (`max_hops`), so "no static dependency path within N steps"
+  states the search's own bound, and names the commit it was read at. A declaration both concepts name no longer
+  hides a path between the rest of their code; a grouped Go declaration (`const (...)`, `type (...)`) matches each
+  name in it; and over a scan history an answer from a tree holding both concepts' declarations comes before one
+  that read a concept's whole file. The path changes a candidate's rank and never the prompt the model is asked.
+  `held` in the terminal prints a candidate's rank and code paths, as `held --json` and the window do, and `combine`
+  prints each combination's code paths and publishes `combination_sections` for the window. A path's cause names no
+  folder of the scanning machine. The held-back record is 2.8.0 and the run summary 1.12.0.
+
+- **Every scan reads which declarations depend on which, once, and every step that needs it shares it.** A scan with
+  no coverage flag, and a scan with two models, used to read no dependency graph, and semantic batching read its own
+  and set it aside. Now each scan reads it once, as its own step in the progress and the forecast, and semantic
+  batching, the reach rule and the combinations step all use that reading. **What a full scan keeps can change:**
+  the rule that withholds the strong rescue from a concept in a file nothing the project ships reaches now decides
+  on full scans for code other than Go (Go's reach is read from its packages and was already decided), where it said
+  the reach was unknown, so a full scan may keep fewer concepts from one-off files.
+  A scan whose code the reader cannot read says so once, and semantic batching no longer tries again.
+
+- **Breaking for anyone reading a scan's JSON: the scan result no longer has a `concepts` array** (scan result
+  schema 4.0.0). A scan's concepts are in `code_concepts`, and on a documentation-only scan in `doc_concepts`;
+  `enriched_concepts`, when present, holds the code concepts one to one with what the documentation added. Read
+  `doc_concepts` when `is_docs_only_repo` is true, else `enriched_concepts` when it is not empty, else
+  `code_concepts`. Both `code_concepts` and `doc_concepts` are written on every scan, `[]` when empty. Before,
+  `concepts` repeated whichever of those the scan shipped, so a reader that took it should
+  now take that bucket instead; a reader that looked for `concepts` and found nothing will now find nothing on every
+  scan. This covers `scan --json` (under `data`) and a stored scan's `metadata.json`; `review --json` keeps its own
+  `concepts` list. The scripts in this repository that read a scan result read the buckets. The same version also
+  marks what `dependency_map` now means, with no field of it added, removed or retyped: yarn and pnpm projects are
+  read, an import from a workspace member reads the copy nearest it, a member's own folder is not listed as a
+  dependency, a scan of a subfolder names manifests and licenses from the repository's top, and
+  `license_stats.unknown_count` counts licenses not found. It also changes what a key of
+  `dependency_map.dependencies` is, with the field still an object of the same entries: each key is the path of the
+  dependency's project manifest from the repository's top, then `#`, then the package's name
+  (`<manifest path>#<name>`), where it was the name alone, so a package two projects depend on, at different
+  versions or under different licenses, is now two entries rather than whichever project was read last. Split a key
+  at its last `#`; the entry's `name` is the package's name. A project's entries are what it depends on: the
+  packages its manifest declares (`dependencies`, `devDependencies` and `optionalDependencies` for a JavaScript
+  package) and what those depend on as its lockfile resolves them, through pnpm's importers and snapshots, each
+  yarn.lock entry's dependencies, or the place npm's resolution finds each one. A workspace's members share one
+  lockfile, and each is no longer credited with every package it records: a member whose dependencies reach 10 of
+  a lockfile's 2,000 packages has 10 entries, not 2,000. A package the lockfile records that the member does not depend on is
+  not an entry, and a concept in the member importing it still reports its license, the one of the copy Node's
+  resolution reaches from the member's folder, or `unknown_no_data` with a warning where none was read, so the
+  import is never passed over. `license_stats.total_dependencies` and `coverage.deps_found` count one per
+  project and package it depends on, so a package two projects depend on counts twice.
+- **A scan stored by an earlier version is read, whatever version stored it.** `review`, `held`, `show`,
+  `figure`, `export` and the window open it: what that version did not record is shown as not recorded, and a
+  figure it did record keeps the meaning that version gave it. `review` with no scan id lists it with a note
+  naming the record and its version, and its review opens with the same line. A decision is written into the scan
+  at the version it was stored at; nothing is converted and nothing is stamped with a version it was not written
+  at. An exported draft carries the version the concept was stored at, and a draft from a scan stored before the
+  scan record's 2.0.0 names no repository, because that record's `repository` was the path as typed. A
+  repository's saved setup (its purpose, pins and drops) is read the same way: it was moved aside and the setup
+  screens opened empty. **A command that computes over a scan still needs its records at this version**:
+  `combine`, `patterns`, `locate`, a read of more files with `--after`, and a judgment recorded with
+  `held --set`. Each refuses for itself alone, naming the record, the version it holds and the version it needs,
+  and offers the scan again, built from the path and flags the scan recorded, less any flag this version does not
+  have, which it leaves out with its value and names. A workflow that scans afresh on each run, as the GitHub
+  Action does, is unaffected.
+- **A read of changed files (`--after <id> --changed`) re-runs every Avenue B composition on Avenue B**, with the
+  rationale it was recorded with, an empty one included, and no longer re-runs one on Avenue A as new. The dry
+  run's `semantic_without_rationale` count is gone with it. A synthesize run over a scan with no `file-set.json`
+  reads every document and says so; it no longer reads the coverage record's file set in its place.
+- **Each concept carries `axes_not_fitting`** (Concept schema 2.13.0): the scores characterization's answer
+  declined, each with the model's reason and a quote of the concept's own lines that this program verified; `[]`
+  when characterization read the concept and its answer declined none, and `null` when it did not read it. A later
+  pass that carries the concept's characterization carries the list, and a concept whose `technical_distinctiveness`
+  was declined is carried rather than asked again. The reason is cleaned of legal vocabulary like every model
+  sentence, and the quote follows `--excerpt` as the excerpt does. Each entry is exactly `axis`, `reason` and
+  `quote`, and the axis is one of `technical_distinctiveness`, `implementation_depth` or `commonness_score`. No
+  request offers the choice (below), so on a scan expect `[]`.
+- **Each concept now says the problem it addresses** (Concept schema 2.13.0): `problem`, one or two sentences on
+  the technical problem the mechanism answers, in engineering terms and without how the code answers it.
+  Characterization asks for it with the other descriptive fields, and it is cleaned of legal vocabulary as they
+  are. It is absent on a concept characterization gave none for.
+- **Characterization asks a level on every score; it is not offered a "does not fit" answer.** Offering one on its
+  three scores the quality gates read was measured on the default local model over two sample repositories (206
+  concepts): it declined none, and being offered the choice made two other scores, problem specificity and
+  generality, take one value on nearly every concept. If an answer declines one of those three scores anyway, with
+  a quote from the concept's own lines that holds, the score ships empty and the gates decline only the one bar it
+  decides and still apply every other bar, the commonness ceiling included; before, a refusal on the
+  distinctiveness axes call made the corroboration gate skip every bar, even for an axis it does not read.
+- **A missing gated score is a bar left unread, never a bar passed.** Each of characterization's three gated scores
+  (technical distinctiveness, implementation depth, commonness) decides one bar. A concept missing technical
+  distinctiveness or implementation depth skipped the corroboration gate entirely and shipped, even when its
+  commonness said the technique is common, and a concept with no commonness score passed the commonness ceiling
+  silently and could be recorded as judged and kept. Now a missing score is read as a refused one is: it declines
+  only the bar it decides. A concept missing either of the first two is held to the commonness ceiling, held back at
+  or above it unless its distinctiveness axes keep it, with the ceiling named in the held-back record; where the
+  missing score is technical distinctiveness and a score of it could have kept the concept, it still ships, recorded
+  as not judged with the missing score named. A concept missing commonness is recorded as not judged on the
+  ceiling, with the missing score named; one that one strong distinctiveness axis kept under the distinctiveness and
+  depth floors is recorded as not judged too, since that axis keeps nothing over the ceiling, and one held back by
+  the floors is still held back. Below the minimum score the distinctiveness axes keep no concept missing any of the
+  three, nor one whose `commonness_score` was refused, since an unread ceiling keeps nothing there, refused or
+  missing. With refused scores set to hold a concept back, the check of a missing axis at its highest score
+  releases no concept that setting holds, and a concept it releases keeps the refusal in its ledger row; a row for
+  a concept the gate could not judge names, for each bar it could not read, exactly the scores that left it unread,
+  each as refused or as missing. A concept whose one remaining score is over its floor passes the distinctiveness
+  and depth floors on that
+  score alone, and one that trips no bar it can read still ships, recorded as not judged. So a scan can now hold
+  back concepts it used to ship, and `--include-textbook` still includes them.
+- **The distinctiveness axes (what, why, where) no longer offer "not fitting".** Each is answered with one of its
+  levels again, as before 4.1.0: two real scans measured for it never gave that answer there, and the lowest
+  `where` level already says what it said. A scan's axis-fit record now counts only the three characterization
+  scores, and `locate`, which asks only these axes again, no longer writes to it.
+- **Characterization now sends its answer's schema to Ollama's own API too**, as it already did through an
+  OpenAI-compatible server. Without it, about one first answer in six left required fields out and was asked a
+  second time for them. A schema states the answer's shape and not its length, so the measurement registered for
+  this change also watches for answers that run to their output limit; if they rise, this path goes back to sending
+  no schema.
+- **Each combination names the combination it is grouped with** (Combination schema 3.1.0): `family_head`, written
+  `<scan>/<id>`. It is the
+  combination review lists it beside: the highest ranked of the widest combinations in the same scan holding all of
+  its members. A combination no other holds names itself, so every combination in one group carries the same value.
+  It is worked out from the scan's stored combinations whenever they are read, never taken from a stored value, and
+  it is null when no head can be written in that form (a combination, or its head, with no id, or a scan with no
+  id). It groups; it never decides, ranks or filters, and each combination is still reviewed and exported on its
+  own.
+- **Each combination also names its group across the whole scan history:** `history_family_head`, written
+  `<scan>/<id>`, the same rule applied to every combination a review of the history's first scan lists, which joins
+  that scan with its later widening passes. It can name a combination of another scan in the history, and in a
+  history of one scan it equals `family_head`. **It can change:** when a later pass adds a combination that holds all
+  of this one's members, this one's history group moves to it, so `scan --json`, `combine --json`, review and export
+  each work it out when they write the combination, and exporting a combination again after a later pass is an update
+  that carries the new value. It is null when the combination has no id, and when review of the history does not list
+  it (a pass review names as not shown), and never anything but `<scan>/<id>` or null. Like `family_head` it groups
+  and never decides, ranks or filters.
+- **A script with no known extension is read when you ask, with `--include-scripts`.** A file the scanner has no
+  language for whose first line names its interpreter (`#!`) is then read as code, less one that is binary, minified,
+  or whose header says a tool generated it (the Gradle wrapper, autoconf's `configure`, a node script headed
+  `// Code generated by tsc. DO NOT EDIT.`). The script's language is the program its interpreter line names, past
+  `env` and its options' arguments (`#!/usr/bin/env -u HOME python3` is python), and its leading comment is read in
+  that language's comment marker, else in the one its first comment opens with. Without the flag such files are
+  left out, as before, and now counted and named in the scan's summary with the flag that reads them; a binary,
+  minified or generated one carries its own reason instead, since the flag would not read it either: nothing in
+  a script's text tells one the project wrote from one a build tool copied in, such as autoconf's `config.guess`. A
+  scan that continues an earlier one (`--after`) collects the files that scan did, so to read scripts after a scan
+  without the flag, start a new scan with it.
+- **Each axis asked as a named level ships the level's name beside its value** (Concept schema 2.13.0):
+  `technical_distinctiveness_level`, `implementation_depth_level`, `problem_specificity_level`, `generality_level`
+  and `commonness_score_level` on every concept, and `what_level`, `why_level` and `where_level` inside
+  `axis_distinctiveness`. Each is the name of the level whose value the axis holds (`textbook` to `departing` for
+  technical distinctiveness), and null when the axis is null or holds a value no level ships as. A consumer can now
+  key a threshold or a ranking on the level rather than on how the levels' values are spaced. The name is written
+  from the value as the record is written, so the two cannot disagree. A combination's axes are asked as numbers
+  and carry no name. A name says which level's value the axis holds, so a number a model wrote that lands on a
+  level's value is named too. The held-back record's rows carry the names as well (its schema 2.7.0).
+- **Every concept carries `license_risks`** (Concept schema 2.13.0): `null` when its project was not analyzed
+  (its language's imports are not read, its file is in no project, or the project could not be read) and a list,
+  `[]` when nothing was found, when it was. Before, the key was left out both when nothing was found and when
+  nothing was read.
+- **Combinations that differ by one concept are both kept.** Pass 3 took two combinations sharing three concepts,
+  or most of their concepts, for one and dropped the weaker, and a re-run skipped any candidate that rule called
+  one asked before, so `{A,B,C,E}` was dropped beside `{A,B,C,D}`. A combination is now its exact set of
+  concepts, the way a consumer's import already counts them. `combine` asks about candidates it used to skip as near
+  duplicates, up to `--combination-max-candidates`, and ships near duplicates it used to fold; the number of
+  skipped candidates it reports counts only candidates an earlier run asked about.
+- **A combination's summary, key insight and grouping rationale are cut at the concept's limits.** They reached the
+  output as long as the model wrote them; each is now cut at a word boundary when the answer is read, at the limit
+  the same concept field has (`summary-max-chars`, and `key-insight-max-chars` for the other two), and a scan says
+  how often a limit bound, as it does for a concept's fields.
+- **`combine` asks again about a candidate whose answer was incomplete.** An answer that named no combination,
+  scored no synergy or named too few of the candidate's concepts was never asked about again. A re-run now asks
+  about it, as it already did after a failed call, and about a candidate held below the minimum synergy whose row
+  kept no answer, and the outcome replaces the row. A row you judged with
+  `held --set` is kept as judged and its candidate is not asked again. `held` offers `combine <scan-id>` when a
+  row would be asked again.
+- **`held` shows what the model answered for a combination it held back, and which model answered.** Every
+  combination row of the held-back record now keeps the whole answer the model gave for its candidate, the model
+  that gave it (in two-phase, the model that extracted it too), and a digest of the inputs that decided it. `held`
+  prints the answer's synergy, summary and key insight under the row, and `held --json` carries them as `answer`,
+  `answered_by` and `answer_inputs`. The held-back record's schema is 2.7.0.
+- **The `--json` envelope says how many next steps the cap of five left out**, in `next_steps_omitted`, which is
+  absent when none were; a terminal and the window say the same under their steps.
+- **A mistyped command's suggestion is a step.** The command `Did you mean this?` names is offered as a step that
+  runs it, after the step to correct the line, or as a form to fill when the line lacks an argument the command
+  needs; the same answers a mistyped command under a group, such as `models describ`.
+- **`help <command> --json` offers that command's own steps**, running it and the commands beside it, where it
+  offered a scan whatever it named; a command that groups others (`accounts`, `cache`, `upload`, `figure`,
+  `distill`, `tiers`) given `--json` offers each of its commands.
+- **The distinctiveness axes answer starts with a 2,048-token budget, and a cut answer is asked again at no more
+  than twice that.** Answers grew a long tail once they carried a quote for each axis; one call climbed to 13,697
+  tokens over eight and a half minutes and still failed. The bound is `axes-escalation-factor` in `init`.
+- **An estimate that leaves stages out says so as ", plus N stages not priced", never "at least".** Each priced
+  stage is an estimate with a range, so such a figure was never a lower bound; one scan took 5h 53m under an
+  estimate of "at least about 9h 42m". The live status line is unchanged.
+- **Pass 5 says once per stage how many answers covered part of what they were asked**, at Info, where it
+  printed two warnings for every such answer, most of a run's warnings on a model that answers one item a call.
+
+### Removed
+
+- **A repository's saved setup written by another version is no longer read.** The setup kept in
+  `~/.concept-scanner/repos/<key>/state.json` (its purpose, pins, drops and picks, the last scan started from the
+  setup screens, the "D" choice and the digests of its scans' records) is read only at the version this release
+  writes. One of another version is moved aside beside it as `state.json.version-<version>-<time>`, never deleted,
+  with a warning naming the file, and the repository is treated as never set up here: the setup screens open
+  empty and offer no return to a last scan, and where the data directory sits inside the scanned repository, a
+  widening or synthesize from one of its earlier scans treats that scan's records as untrusted and says so. Set it
+  up again; the next save writes the current version.
+- **`components.json` no longer counts the retired causes `truncated` and `below_minimum`** (its schema 2.0.0).
+  Nothing has assigned either since the component list stopped being cut, so both always read 0. Its rows no longer
+  carry `dropped`, the names a cut removed, which was empty on every row for the same reason.
+- The settings `combination-dedup-core-size` and `combination-dedup-overlap-threshold`, and their older names
+  `bridge-dedup-core-size` and `bridge-dedup-overlap-threshold`, which tuned the rule that took two combinations
+  for one. A typed one is an unknown flag; a saved one is an unknown key, ignored with a note, and
+  `init --reset <key>` removes it.
+- Old names are no longer recognised. A command, flag, setting or `CS_BUDGET_*` variable renamed or retired in
+  3.0.0 or later (`bridges`, `triage`, `synthesize`, `submit`, `refusals`, `--parent`, `--no-bridges`, the
+  `bridge-*`, `triage-*` and `combination-*` settings of Pass 5, `first-ring-points`, `widen-step-points`,
+  `whole-range-min-runs`, `locate-tree-max-depth` and the rest of the table that was in `words.go`) is now refused
+  as any unknown word is, with no note naming its replacement; `help --json` lists every command and flag. A saved
+  key under an old name is noted as one this version does not have, without naming what replaced it, and a
+  `CS_BUDGET_*` variable under an old name is not read and no longer noted. A stored scan's recorded re-run flags
+  are repeated as they were written, with no translation, and one this version does not have is left out of the
+  step and named.
+- The top-level `"think"` section of `~/.concept-scanner/settings.json`, which builds before 2026-10-09 wrote, is
+  no longer read or moved into the `"models"` section. A file that still holds it gets one note at the start of a
+  run that the section is ignored; a model's think value is read only from `"models"`, by endpoint and model, which
+  `models describe` writes.
+- `distill prepare` no longer fills a captured example's stage from its system prompt (capture has written it since
+  2026-10-01), and `distill prepare` and `distill gate` no longer classify a failed call by its error's wording: a
+  captured example at any version other than the one this build captures is refused, naming its line (a capture
+  before 1.2.0, which records an error with no `error_kind`, among them), and the corpus is to be captured again.
+
+### Disclosed
+
+- **What this release did not measure.** The four behaviours 4.1.0 disclosed still hold, and the
+  corroboration gate's reading was taken on 4.1.0's gate and not again since the gate changed. New in
+  this release: the short list's order came out worse than the score order on the one scan that read it,
+  so it ships with an order that claims nothing; about half of its drafted sentences fail their checks
+  and are not shown; the multi-model profile's default checking model has not been read; and
+  same-mechanism groups rest on a reading whose labellers agreed just below the bar set in advance. The
+  README's [What this release did not measure](README.md#what-this-release-did-not-measure) section
+  says each in full, with what would settle it.
+- **What this release has not been run against.** Connected sources and uploaded documents are still
+  untried against a real account. No real licence key has been issued, so `activate` and `license` are
+  checked against test keys only, and an expiring key cannot yet be renewed. The README's
+  [What this release has not been run against](README.md#what-this-release-has-not-been-run-against)
+  section says so in full.
+
 ## [4.1.0] - 2026-11-04
 
 **A distinctiveness claim now cites a line you can open, and a scan says when a description reproduces a run

@@ -34,8 +34,11 @@ documents (Markdown, text, PDF and Word) and scan those, watch it run,
 review what it found, approve, reject or export it, and choose the model, or a
 cloud provider and its key, in Settings. The scan screen's **Models for this
 scan** card picks each model a scan calls, as the terminal's models screen does,
-and says which ones the scan will download first. A suggested next step that
-needs a value opens its command's form with the rest filled in. Every action is one of this program's
+and says which ones the scan will download first. Each field of the scan screen
+is named by what it holds, with the command-line flag it stands for beside it,
+and the time the chosen models would take is shown beside the Scan button. A
+suggested next step that needs a value opens its command's form with the rest
+filled in. Every action is one of this program's
 own commands, so a scan an agent starts appears in the window while it runs, and
 a model or key you choose there is what a scan from a terminal uses. Closing the
 browser tab leaves the window running; Quit stops it (or `concept-scanner ui
@@ -121,24 +124,24 @@ Hitting an error or empty/thin output? See **[TROUBLESHOOTING.md](docs/troublesh
 Prebuilt images are published to GHCR and Docker Hub:
 
 ```bash
-docker pull ghcr.io/obviously-not/concept-scanner:v4
-# or: docker pull leegitw/concept-scanner:v4
+docker pull ghcr.io/obviously-not/concept-scanner:v5
+# or: docker pull leegitw/concept-scanner:v5
 ```
 
 The scanner runs against your **host Ollama**. Inside a container, `localhost` is the container's own loopback, not the host, so point `--ollama-host` at the host:
 
 ```bash
 # macOS / Windows (Docker Desktop):
-docker run --rm -v "$PWD:/workspace" ghcr.io/obviously-not/concept-scanner:v4 \
+docker run --rm -v "$PWD:/workspace" ghcr.io/obviously-not/concept-scanner:v5 \
   scan /workspace --ollama-host http://host.docker.internal:11434
 
 # Linux: add the host-gateway mapping (or use --network host):
 docker run --rm --add-host=host.docker.internal:host-gateway \
-  -v "$PWD:/workspace" ghcr.io/obviously-not/concept-scanner:v4 \
+  -v "$PWD:/workspace" ghcr.io/obviously-not/concept-scanner:v5 \
   scan /workspace --ollama-host http://host.docker.internal:11434
 ```
 
-For a remote provider instead of host Ollama, pass `--provider openai-compatible --base-url ...` and the API-key env var. On OpenRouter the model defaults to the measured best-value option (see `concept-scanner models --cloud`); pass `--primary-model` to override. On any other endpoint pass `--primary-model` and `--secondary-model`; the scan asks for them before it sends anything. See [PROVIDERS.md](docs/providers.md). A remote scan shows its estimated cost before it spends; set `BUDGET_PER_OP`, `BUDGET_DAILY` or `BUDGET_MONTHLY` to stop one at a ceiling (see PROVIDERS.md).
+For a remote provider instead of host Ollama, pass `--provider openai-compatible --base-url ...` and the API-key env var. On OpenRouter the model defaults to the cloud build of the local default (see `concept-scanner models --cloud`); pass `--primary-model` to override. On any other endpoint pass `--primary-model` and `--secondary-model`; the scan asks for them before it sends anything. See [PROVIDERS.md](docs/providers.md). A remote scan shows its estimated cost before it spends; set `BUDGET_PER_OP`, `BUDGET_DAILY` or `BUDGET_MONTHLY` to stop one at a ceiling (see PROVIDERS.md).
 
 To bundle Ollama alongside the scanner (no host Ollama needed), use the included [`docker-compose.yml`](docker-compose.yml). Note: Ollama in a container is CPU-only unless a GPU is passed through (NVIDIA/Linux only; Docker on Apple Silicon cannot pass the GPU), so on a Mac the host-Ollama approach above is usually faster.
 
@@ -155,15 +158,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: Obviously-Not/concept-scanner-public@v4
+      - uses: Obviously-Not/concept-scanner-public@v5
         with:
           provider: openai-compatible
           base-url: <your provider's /v1 URL>   # see PROVIDERS.md
-          # model: optional, defaults to the measured best-value model
+          # model: optional, defaults to the cloud build of the local default model
           api-key: ${{ secrets.YOUR_PROVIDER_API_KEY }}   # a secret, never inline
 ```
 
-Inputs: `repo-path` (default `.`), `provider`, `base-url`, `model` (optional, defaults to the measured best-value model; see `concept-scanner models --cloud`), `ollama-host`, `api-key`, `extra-args`. The `api-key` must be passed as a secret. Concrete endpoints and model strings are in [PROVIDERS.md](docs/providers.md). The action ships no default provider or key: you supply the backend, exactly as a local run does.
+Inputs: `repo-path` (default `.`), `provider`, `base-url`, `model` (optional, defaults to the cloud build of the local default model; see `concept-scanner models --cloud`), `ollama-host`, `api-key`, `extra-args`. The `api-key` must be passed as a secret. Concrete endpoints and model strings are in [PROVIDERS.md](docs/providers.md). The action ships no default provider or key: you supply the backend, exactly as a local run does.
 
 ## Choosing a model
 
@@ -279,11 +282,19 @@ Any installed Ollama model is accepted; unrecognized tags get a one-line note an
 2. **Validate** the target before scanning: a symlink that escapes it or a device file refuses the scan (remote clones also get repository size / file-count caps), and a `.zip` that would expand like a zip bomb is named in a note and left unopened, as every archive is.
 3. **Distill** each file with Principle-Based Distillation (PBD) via the local model.
 4. **Discover** candidate concepts.
-5. **Locate, then characterize.** A concept whose cited file did not resolve is first located (a path the model mangled is corrected, a location listing several files takes the first that exists, and the model is asked which candidate file holds it), so a concept only that step can place is still characterized. Each concept is then scored on the four core engineering axes (technical distinctiveness, implementation depth, problem specificity, generality) plus supplementary signals (commonness, paradigm-shift). The model answers each core axis and commonness with one of four named levels, each a property a mechanism has, which the output records as 0.2, 0.4, 0.6 or 0.8; paradigm-shift is a whole number from 0 to 3. An axis the model did not score is `null`, never 0, and the text output says "not scored"; a scored one is shown with what its value means on the axis's scale, as `0.60 (unusual on the scale)`, which is the same whether the model answered with the level's name or with the number. Of the commercial axes, defensibility is emitted as `null`: concept-scanner doesn't have your market context, so whatever reads the drafts next (your review process, or the app that imports them) fills it in. Product-centrality is `null` too unless Pass 5 ran over the concept (below), which writes the centrality it judged; whatever reads the drafts next fills a `null` and keeps a value. The output also carries the concept's key insight, inputs/outputs, components, and comparable techniques. A characterized concept still missing a field it requires (its category, technical approach, key insight, inputs and outputs, or components and how they interact) after the scanner has asked the model for the missing fields once more is held back (`required_field_missing`) rather than shipped incomplete. Each concept that ships is then judged on three distinctiveness axes, what it does, why it is there and where it sits (`axis_distinctiveness`, one drafting-model call a concept; `--no-axes` skips it), and so is each concept the minimum distinctiveness score held back, which ships after all when two of its technical distinctiveness, `why` and `where` reach the rescue's moderate floor (`score-rescue-moderate-floor`, 0.4) or one reaches its strong floor (0.5): recorded as `rescued_below_minimum`, counted in `score_rescued`, its extra calls in `score_rescue_calls`. Then the **corroboration gate** holds back (`not_corroborated`, counted in `corroboration_held`) a concept the model scored at or above the commonness ceiling, or below both the distinctiveness and depth floors, unless two of its technical distinctiveness, `why` and `where` reach the moderate floor (`corroboration-moderate-floor`, 0.4), or, below both floors only, one reaches the strong floor. A concept that trips a bar without the axes that decide it (none at all, or a missing `why` or `where` whose highest score could have kept it) is not judged and ships, recorded as `corroboration_not_judged` and counted in the field of that name; a concept the missing axis could not have kept is held. Every scan says in `include_textbook` whether it ran under `--include-textbook`, which holds nothing back.
-6. **Combine** concepts (Pass 3): combinations of concepts that work together, scored for how well they do. This is where a scan finds how its parts are arranged. It runs by default when inference is not billed per token (Ollama, wherever it runs, or an OpenAI-compatible server on this machine); `--no-combinations` skips it, and `--combinations` runs it against a hosted endpoint too, which a default never does because those calls are paid. Each combination says whether its own text claims a feedback loop (`asserts_feedback_cycle`); that describes the text, not a check of the code. Pass 3 asks the model about the top candidates by graph score (how strongly two concepts share a folder, complementary categories, components, or one's output feeding another's input), with a share kept for combinations of three or more concepts and a penalty for concepts already chosen. Each combination carries its candidate's `graph_score` (0 to 1, the share of the most a pair can score) and `candidate_rank` (from 1), and every candidate it asked about and did not ship is a row `held <scan-id>` lists with its score and rank: one the model declined, one scored below the synergy floor, an answer missing its name, its synergy or enough of the candidate's concepts, a call that failed, and one folded into a near duplicate.
-7. **Find patterns** (Pass 5, `--patterns`): read the shipped concepts for product-level patterns, the ones that, taken together, say how the product is put together, each scored and named by the concepts it rests on. It is off by default; `patterns <scan-id> --workspace <path>` runs it over a stored scan without scanning again. Each concept it reads carries the centrality it judged, its `product_centrality` (`null` when no answer judged it), and a later `patterns` run's value replaces it in the stored scan, where `export` reads an exported concept whose value changed as one to export again. The request for combinations states the list's shape, `{"combinations": [...]}`, and each combination is then scored in a call of its own, so its scores do not depend on the others the run found. When the model answers with one combination anyway, that one is kept and the run says so in its closing lines and its notice, since the model may have found others it did not name.
-8. **Enrich** with dependency-license risk and git authorship: `git blame` over the lines of the declarations a concept's own text names. The summary's **Authorship** line says how many concepts carry contributors and why the rest carry none (no declaration named, a file in another language, a folder git does not track, `git blame` failing at the scan's commit, ...), with a count for each.
-9. **Save** results under `~/.concept-scanner/data/scans/` whatever folder you run from, the run's summary (`summary.json`: what it found, shipped and held back, what it read, the models it called, where its code went, what it cost and how long it took), a `SUMMARY.md` that opens with that summary and lays each concept out like a specification (and is written again when a review decision or a figure changes its concepts), and a provenance audit log under `~/.concept-scanner/data/audit/`. Set `DATA_DIR` to keep them somewhere else; the container image and the GitHub Action keep them in the scanned repository's `data/` folder.
+5. **Locate, then characterize.** A concept whose cited file did not resolve is first located (a path the model mangled is corrected, a location listing several files takes the first that exists, and the model is asked which candidate file holds it), so a concept only that step can place is still characterized. Each concept is then scored on the four core engineering axes (technical distinctiveness, implementation depth, problem specificity, generality) plus supplementary signals (commonness, paradigm-shift). The model answers each core axis and commonness with one of four named levels, each a property a mechanism has, which the output records as 0.2, 0.4, 0.6 or 0.8; paradigm-shift is a whole number from 0 to 3. An axis the model did not score is `null`, never 0, and the text output says "not scored"; a scored one is shown with what its value means on the axis's scale, as `0.60 (unusual on the scale)`, which is the same whether the model answered with the level's name or with the number. Of the commercial axes, defensibility is emitted as `null`: concept-scanner doesn't have your market context, so whatever reads the drafts next (your review process, or the app that imports them) fills it in. Product-centrality is `null` too unless Pass 5 ran over the concept (below), which writes the centrality it judged; whatever reads the drafts next fills a `null` and keeps a value. The output also carries the concept's key insight, inputs/outputs, components, and comparable techniques. A characterized concept still missing a field it requires (its category, technical approach, key insight, inputs and outputs, or components and how they interact) after the scanner has asked the model for the missing fields once more is held back (`required_field_missing`) rather than shipped incomplete. Each concept that ships is then judged on three distinctiveness axes, what it does, why it is there and where it sits (`axis_distinctiveness`, one drafting-model call a concept; `--no-axes` skips it), and so is each concept the minimum distinctiveness score held back, which ships after all when two (`score-rescue-moderate-witnesses`) of its technical distinctiveness, `why` and `where` reach the rescue's moderate floor (`score-rescue-moderate-floor`, 0.4) or one reaches its strong floor (0.5): recorded as `rescued_below_minimum`, counted in `score_rescued`, its extra calls in `score_rescue_calls`. Then the **corroboration gate** holds back (`not_corroborated`, counted in `corroboration_held`) a concept the model scored at or above the commonness ceiling, or below both the distinctiveness and depth floors, unless two (`corroboration-moderate-witnesses`) of its technical distinctiveness, `why` and `where` reach the moderate floor (`corroboration-moderate-floor`, 0.4), or, below both floors only, one reaches the strong floor. A concept that trips a bar without the axes that decide it (none at all, or a missing `why` or `where` whose highest score could have kept it) is not judged and ships, recorded as `corroboration_not_judged` and counted in the field of that name; a concept the missing axis could not have kept is held. Every scan says in `include_textbook` whether it ran under `--include-textbook`, which holds nothing back.
+6. **Group** concepts that are one mechanism: two concepts citing one file that the candidate relation pairs (their lines overlap, they name the same declarations, or their names or summaries match) are asked, one call per pair, whether they describe one computation over the same inputs to the same effect; a pair is linked only when the answer says so and quotes each concept's own text, and a group is a set of concepts every pair of which was asked and linked, so a pair a group needs that the candidate relation did not admit is asked before the group forms. Each concept carries its group's id in `same_mechanism_group` (its own id when it is in no group, `null` when the scan did not decide it), and the scan writes what it asked and linked, with the quotes, beside it, with a count of impossible triads: three concepts whose three answers cannot all hold, as when two are each called one mechanism with a third and not with each other, which are counted. When one concept is judged one mechanism with each of two concepts judged not to be, the three are asked about once more together, twice, with the two shown one way and then the other, because a model's answer can move with the order it is shown descriptions in; an answer counts only when both orders give it and its quotes are found, and then it sets the other link aside. A conflict not settled that way (answered differently in the two orders, or not answered) leaves the groups of its three concepts not decided, `null`, and is counted in the record. Every pair and conflict is asked of the scan's checking model, a model of another maker than the models that wrote the descriptions; a checking model that cannot be shown to be another maker's decides nothing, and the concepts it would have judged are then `null`, with the reason in the record. Concepts in two files are never asked. It runs on every scan by default, and `--no-mechanism-groups` skips it; `--budget-same-mechanism` bounds each answer and the `same-mechanism-max-pairs` setting how many pairs a scan asks.
+7. **Combine** concepts (Pass 3): combinations of concepts that work together, scored for how well they do. This is where a scan finds how its parts are arranged. It runs by default when inference is not billed per token (Ollama, wherever it runs, or an OpenAI-compatible server on this machine); `--no-combinations` skips it, and `--combinations` runs it against a hosted endpoint too, which a default never does because those calls are paid. It never combines two concepts of one group. Each combination says whether its own text claims a feedback loop (`asserts_feedback_cycle`); that describes the text, not a check of the code. Pass 3 asks the model about the top candidates by graph score (how strongly two concepts share a folder, complementary categories, components, one's output feeding another's input, or a code path: a chain of declarations, each depending on the next, from one concept's code to the other's in the scan's dependency graph), with a share kept for combinations of three or more concepts and a penalty for concepts already chosen. Each combination carries its candidate's `graph_score` (0 to 1, the share of the most a pair can score), `candidate_rank` (from 1) and `code_paths`, one per pair of its concepts: the chain, or that the graph holds none within `--code-path-max-hops` steps (which does not say the two never meet: a network call, a queue, dependency injection, reflection or a shared store is not in the graph), or why it cannot say. Every candidate it asked about and did not ship is a row `held <scan-id>` lists with its score, rank and code paths: one the model declined, one scored below the synergy floor, an answer missing its name, its synergy or enough of the candidate's concepts, a call that failed, and one folded into a near duplicate.
+8. **Find patterns** (Pass 5, `--patterns`): read the shipped concepts for product-level patterns, the ones that, taken together, say how the product is put together, each scored and named by the concepts it rests on. It is off by default; `patterns <scan-id> --workspace <path>` runs it over a stored scan without scanning again. Each concept it reads carries the centrality it judged, its `product_centrality` (`null` when no answer judged it), and a later `patterns` run's value replaces it in the stored scan, where `export` reads an exported concept whose value changed as one to export again. The request for combinations states the list's shape, `{"combinations": [...]}`, and each combination is then scored in a call of its own, so its scores do not depend on the others the run found. When the model answers with one combination anyway, that one is kept and the run says so in its closing lines and its notice, since the model may have found others it did not name.
+9. **Draft a short list** of the concepts, on every scan: the concepts that are one mechanism, by the code that
+   connects them, are grouped into highlights, each judged by the drafting model from the lines its concepts cite, and
+   each sentence it writes is checked against those lines by the checking model, a model of another maker. A sentence
+   that does not pass is not shown, and its highlight is shown as its concepts. The list leads `SUMMARY.md`, the
+   closing print and `review`. Its order is a rule for reading it, never a ranking of importance: the scan's purpose
+   when it has one, else the highlights with the fewest concepts first. A later pass of a scan history redrafts one list
+   over every pass, reusing the answers it kept to requests that did not change. A highlight says when you rejected one of its concepts.
+10. **Enrich** with dependency-license risk and git authorship: `git blame` over the lines of the declarations a concept's own text names. The summary's **Authorship** line says how many concepts carry contributors and why the rest carry none (no declaration named, a file in another language, a folder git does not track, `git blame` failing at the scan's commit, ...), with a count for each.
+11. **Save** results under `~/.concept-scanner/data/scans/` whatever folder you run from, the run's summary (`summary.json`: what it found, shipped and held back, what it read, the models it called, where its code went, what it cost and how long it took), a `SUMMARY.md` that opens with that summary and lays each concept out like a specification (and is written again when a review decision or a figure changes its concepts), and a provenance audit log under `~/.concept-scanner/data/audit/`. Set `DATA_DIR` to keep them somewhere else; the container image and the GitHub Action keep them in the scanned repository's `data/` folder.
 
 A stage the scan did not run, or ran capped (Pass 3 or Pass 5 not asked for, Pass 4 with no documentation to read, Pass 3 asking about only part of its candidates), and each kind of file it left out that a flag reads, is named in the summary under **Not run or capped**, with why and the flag or command that changes it: `combine <scan-id>` and `patterns <scan-id> --workspace <path>` run Passes 3 and 5 over the stored scan, and the scan offers each as a next step.
 
@@ -303,22 +314,23 @@ emitted text passes an output-layer check that keeps legal-statute vocabulary ou
 | `upload add --name <file>` | Keep one document, given on stdin, in an upload a scan reads (`--to <upload>` adds to one); a document a scan would not read is refused, with why |
 | `upload read --name <file>` | Print the text a scan reads from one document given on stdin, or why it reads none |
 | `review` | List the stored scans as scan histories, by the id to review each with, with their passes, counts, and the file-set flags a read of more files repeats |
-| `review <scan-id>` | Step through discovered concepts and approve/reject; those awaiting a decision come first, then `--sort score` (the default, strongest first, a tie on the score listing the distinctive before the borderline before the textbook), `--sort file`, or `--sort group`, which lists together the concepts that are one finding two passes of a scan history read and those a pass's exact redundancy relations join (`redundancy.json`'s pairs, never its near-duplicate names), each group where its first member stands in the score order |
+| `review <scan-id>` | Step through discovered concepts and approve/reject; those awaiting a decision come first, then `--sort score` (the default, strongest first, a tie on the score listing the distinctive before the borderline before the textbook), `--sort file`, or `--sort group`, which lists together the concepts that are one finding two passes of a scan history read (each copy matching every other by name or by symbols) and those a pass's exact redundancy relations join (`redundancy.json`'s pairs, never its near-duplicate names), every two concepts of a group related one of those ways, each group where its first member stands in the score order. Combinations are listed with the widest combination that holds all their members, where it stands, and each is still decided on its own; `--json` carries the same grouping as `combination_groups` |
 | `figure draw <scan-id> [concept-id]` | Draw a concept's figure (or `--all`) with your primary model: a small graph of how its components connect, stored in `figures.json` beside the scan (see "Figures") |
 | `figure apply <scan-id> <concept-id>` | Correct a figure by hand: `--rename`, `--remove` and `--add` change the concept's components; `--edge c1>c4=label` draws an arrow between two of them |
 | `export <scan-id> <concept-id>` | Export an approved concept (or combination) from that scan as a JSON draft in the shape the importer reads; over a scan history, name a concept with its pass as `<pass-id>/<id>`, as `review --set` does |
 | `show <scan-id> <concept-id>` | Say where a concept lives: the file on this machine, its lines and the declarations they cover, the commit and branch of the pass that found it, whether the file has changed since, and a link to it at the scanned commit on GitHub, GitLab or Bitbucket; `--open` opens it at its lines in your editor, `--web` opens the link (see "Opening a concept's code") |
-| `locate <scan-id> --workspace <path>` | Look again for the file of each concept whose location is unconfirmed, on a completed scan (`scan` does this automatically; this re-runs it after model/prompt changes). A concept it moves to another file is asked its distinctiveness axes there, unless the scan was run with `--no-axes` |
-| `combine <scan-id>` | Find combinations of concepts that work together across subsystems (Pass 3) over a completed scan; given the first scan of a scan history, over every pass its review shows, so a combination can join concepts two passes found. A re-run keeps every stored combination and its decision and numbers new ones after them, and asks about no candidate that is the same combination (by the rule that folds near-duplicate combinations) as one an earlier run over the scan, its scan history or a scan it continues asked about (the stored combinations, and the candidates `held` lists, a candidate whose call failed excepted, whose row the re-run's outcome replaces), so a skipped candidate uses none of `--combination-max-candidates`; a run at a larger cap adds to the last and is not a superset of it. A run that finds none, or asks about only part of its candidates, says why from its own numbers and leads with the command that changes it. Under `--workspace` it characterizes the concepts again first and asks the distinctiveness axes again of each one it characterized, unless the scan was run with `--no-axes`. `--dry-run` counts and prices the calls it would make (one a candidate, less those asked before, and under `--workspace` the characterization and the axes first) and makes none |
+| `locate <scan-id> --workspace <path>` | Derive a completed scan's lines again by this version's rule, with no model (a concept whose file changed since the scan keeps its stored lines), then look again for the file of each concept whose location is unconfirmed (`scan` does this automatically; this re-runs it after model/prompt changes). A concept it moves to another file is asked its distinctiveness axes there, unless the scan was run with `--no-axes` |
+| `combine <scan-id>` | Find combinations of concepts that work together across subsystems (Pass 3) over a completed scan; given the first scan of a scan history, over every pass its review shows, so a combination can join concepts two passes found. A combination is its exact set of concepts, so two that differ by one concept are both kept. A re-run keeps every stored combination and its decision and numbers new ones after them, and asks about no member set an earlier run over the scan, its scan history or a scan it continues asked about (the stored combinations, and the candidates `held` lists, except a candidate whose call failed, whose answer was incomplete, or whose answer below the minimum synergy its row did not keep, each asked again ahead of any new candidate, so they take the cap first, with its row replaced by the outcome unless you judged the row with `held --set`, and except a candidate whose set is already a stored combination, whose row is retired rather than asked), so a skipped candidate uses none of `--combination-max-candidates`; a run at a larger cap adds to the last and is not a superset of it, and its choice of candidates counts the concepts the scan's stored combinations already join, so it leans toward groups not yet combined. An answer held below the minimum synergy that a lower `--combination-synergy-floor` reaches ships from what was saved, with no call, when the question it would ask is unchanged (with the model server stopped if need be, comparing it at the context window it was asked at and saying what it could not check without the server), and is asked again within the cap, the run saying which input changed, when it is not or was saved under `--two-phase`. A run that finds none, or asks about only part of its candidates, says why from its own numbers and leads with the command that changes it. Its code paths read each scan's code at the commit that scan read, checked out into a temporary folder from the scanned repository, never the folder as it is now (under `--workspace`, that folder as it is now). Under `--workspace` it characterizes the concepts again first and asks the distinctiveness axes again of each one it characterized, unless the scan was run with `--no-axes`. `--dry-run` counts and prices the calls it would make (one a candidate, less those asked before, and under `--workspace` the characterization and the axes first), counts apart the saved answers it would ship with no call, and makes none |
 | `patterns <scan-id> --workspace <path>` | Find product-level patterns (Pass 5) over a completed scan, or over every pass of a scan history given its first scan: which of its concepts, taken together, say how the product is put together. `--workspace` is the folder the scan read, where its README and architecture documents are; it reads them with the file set the scan recorded. `--dry-run` counts and prices its calls (the load-bearing calls as a range, its combination call and its scoring call) and makes none |
 | `models` | List the recommended model profiles, every model each one's scans call and what each does there, and which the server already has; the profile this machine's memory recommends is marked. Given the scan's model flags (`--primary-model`, `--draft-model`, `--secondary-model`, `--multi-model`, `--skip-review`, `--thorough`) it also says which models a scan given them would call, what it would download, and the `init` arguments that save that choice. With `--workspace <folder>` each profile also says how long a scan of the whole repository there takes with its models, beside its memory |
 | `models describe <model>` | Save what a model is for one endpoint: the window its server applies (`--window`, or `--measure` on a server on this machine), its largest answer (`--max-output`) and its think value (`--reasoning`); every later run on that endpoint uses it |
 | `bench` | Measure whether your model server actually runs requests in parallel |
 | `tiers run` / `tiers report` | Run one scan per model profile over one corpus and report what each produced |
 | `held <scan-id>` | List what the quality gates held back, and every candidate combination Pass 3 asked about and did not ship, across every pass of a scan history, each with why, who the verdict points at, and the ref `--set` names it by |
-| `held <scan-id> --set <ref>=right` | Record whether a hold was right (`right`, or `wrong` when the concept should have shipped, repeatable), with `--note` to say why; only a concept a gate held back takes one |
+| `held <scan-id> --set <ref>=right` | Record whether a hold was right (`right`, or `wrong` when the concept should have shipped, repeatable), with `--note` to say why; only a concept a gate held back takes one. Judging a hold `wrong` on a concept the score, textbook or corroboration gate held releases it into the scan, pending review, with no second scan |
 | `review <scan-id> --why <concept>` | Say why one concept was held back: the gate, what it measured, and how the number it failed was set |
 | `review <scan-id> --set <id>=approved` | Record a decision without a prompt (`approved`, `rejected` or `skipped`, repeatable), for a script or an agent; it can change an earlier one, and `--json` reports the new tallies. Over a scan history, name a concept with the pass that found it: `<pass-id>/<id>`. `--reason` says why the rejections it records were made (`duplicate`, `routine`, `wrong-location`, `inaccurate` or `other`), with `--note` in your own words; it is kept beside the scan, never exported, and a later decision without one clears it |
+| `review <scan-id> --set grouping:<a>+<b>=one` | Answer a pair of concepts the scan could not decide are one mechanism or not (`one` or `separate`). `review` lists these pairs after the concepts with why and each one's ref, `review --json` as `undecided_groupings`, and the window under "could not decide". The answer is kept with the scan and does not change the groups it formed |
 | `status [run-id]` | Show what a scan is doing, or `--wait` for it to finish; `--running` lists every run in progress (see "Watching a scan"). For a scan strict Pass 2 stopped it offers the resume command, or says why it offers none (`resume_refused`) |
 | `anchoring-check` | Check whether a model is repeating the prompt back rather than reading the code |
 | `help --json` | Every command, argument and flag, with types, defaults, allowed values, what each argument names, and the rules between flags the commands enforce: the catalog a program can build forms or tool definitions from; a flag that sets a value a person can change carries a `setting` (its key, area, what it bounds, built-in value and range) |
@@ -327,6 +339,8 @@ emitted text passes an output-layer check that keeps legal-statute vocabulary ou
 | `accounts list` | Say where each source's client and token come from (a variable, `init`, or the keychain), never what either holds; a client id is shown by its last four characters at most |
 | `accounts sign-in <source>` | Sign in to a source with the client you registered there (`github`, your own GitHub App; `google_drive`), or give it a token you made there on stdin (`slack`, `discord`), keeping the token in your system's keychain; refused where there is none, or where it cannot keep a check value; says which token a scan will read (see "Scanning a private GitHub repository" and "Scanning a Google Drive folder, a Slack channel or a Discord channel") |
 | `accounts sign-out <source>` | Remove the token your system's keychain keeps for a source |
+| `activate` | Save a licence key, given on stdin, once it verifies for this product; while one is valid this program reports no usage, and every feature works the same with or without one. A build made from source carries no key and saves none |
+| `license` | Say whether a licence is active, whether this build can verify one, and for each saved key (named by its last four characters, never shown whole) whether it is valid and until when, or why not |
 | `version` | Print the version and default models |
 
 ## Useful flags (`scan`)
@@ -336,6 +350,8 @@ emitted text passes an output-layer check that keeps legal-statute vocabulary ou
 | `--primary-model` / `--secondary-model` | Choose the model(s) explicitly (any installed Ollama tag) |
 | `--profile <key>` | Run a model profile's models by its key (`fast`, `balanced`, `validated`, `thorough`): it stands for the model flags the models screen writes for it, which the scan's record and every step it prints repeat. A model flag given beside it keeps its own value; `--primary-model` beside it is refused |
 | `--multi-model` | Run two local models in parallel and merge results |
+| `--check-model` / `--check-provider` / `--check-base-url` | Name the checking model, made by another maker than every model that writes the scan's text, and the provider it is on when that is not the scan's. A scan with no checker of another maker refuses to start before anything is read or sent; see [the checking model](docs/providers.md#the-checking-model---check-model) |
+| `--model-maker <id>=<maker>` | Declare who made a model the registry does not place, so its maker can be compared; repeat it for each model |
 | `--no-interactive` | Skip the first-run picker; use saved config or defaults (for CI/scripts) |
 | `--skip-review` | Single-pass only: skip the Pass 2 validation model (faster), so the grader is neither called nor downloaded |
 | `--thorough` | Use the larger, higher-quality model |
@@ -349,7 +365,8 @@ emitted text passes an output-layer check that keeps legal-statute vocabulary ou
 | `--characterize-docs` | On a repository that is not docs-only, also characterize and gate its documentation concepts as code concepts are, so they ship as concepts (one characterization call each). Without it they are context for documentation matching only. A docs-only scan characterizes its documents anyway. The setup screens offer the same choice, saved for the repository |
 | `--excerpt` | How each shipped concept's `excerpt`, the text of the lines its location cites, is written: `verbatim` (default, the file's text unchanged), `scrubbed` (the banned legal vocabulary replaced, as in every field a model writes), `scrubbed-marked` (scrubbed, and each concept says whether its text changed) or `omit-on-hit` (no text where the lines hold a banned phrase, and the concept says why). The `e` key on the setup screens' last screen chooses it too |
 | `--no-axes` | Skip the distinctiveness axes call, which judges each shipped concept on what it does, why it is there and where it sits, one named level and a sentence each (one drafting-model call per shipped concept, and one per concept the minimum distinctiveness score held, which the axes may keep); the concepts then carry no `axis_distinctiveness`, no concept below the minimum is kept, and the corroboration gate holds none of them back: it keeps those that trip neither its commonness ceiling nor its distinctiveness and depth floors, and cannot judge the rest, which ship, counted in `corroboration_not_judged`. The `A` switch on the setup screens does the same |
-| `--resume <run-id>` | Carry on a scan that strict Pass 2 validation stopped, from that run's `unfinished.json`: discovery and every batch Pass 2 finished are re-used and the rest is run, as a new scan. The repository may be left out, and the stopped run's is used. What is compared is what the run used, never how its flags were spelled: the files collected, each by its content, whether Pass 3 runs, each model and its weights, every value that differs from its built-in one, and a remote endpoint's address. The resume is refused, with the reason, when any of those or this program's version changed since (timeouts, retries, how the run is shown and the spend ceilings may change). A scan started on the setup screens is resumed too: its record holds the flags that make the screens' choices, with the plan they chose saved under the scan's id in your home folder. The stopped run's error, `status` and the window's Resume card give the exact command |
+| `--no-mechanism-groups` | Skip the same-mechanism stage, which asks whether two shipped concepts citing one file are one mechanism (one checking-model call per pair asked, after the gates and before Pass 3); every concept's `same_mechanism_group` is then `null`, not decided, the run summary's mechanism-groups row says the stage was not asked, and Pass 3 combines without groups. The `G` switch on the setup screens does the same |
+| `--resume <run-id>` | Carry on a scan that strict Pass 2 validation stopped, from that run's `unfinished.json`: discovery and every batch Pass 2 finished are re-used and the rest is run, as a new scan. The repository may be left out, and the stopped run's is used. What is compared is what the run used, never how its flags were spelled: the files collected, each by its content, whether Pass 3 runs, each model and its weights, every value that differs from its built-in one, and a remote endpoint's address. The resume is refused, with the reason, when any of those or this program's version changed since (timeouts, retries, how the run is shown and the spend ceilings may change, and on a hosted provider the scanner knows by its address `--parallel-batches` too, so a scan a provider's rate limits stopped resumes with fewer requests in flight). A scan started on the setup screens is resumed too: its record holds the flags that make the screens' choices, with the plan they chose saved under the scan's id in your home folder. The stopped run's error, `status` and the window's Resume card give the exact command |
 | `--tests` | How test files are used: `off` (default), `evidence` or `source` (see "Tests as evidence"). Also `CONCEPT_SCANNER_TESTS`. `--include-tests` is the older spelling of `--tests source`. |
 | `--no-auto-pull` | Refuse the run when the local Ollama server lacks a model the run calls, instead of downloading it, naming every missing model at once with the flag that chose it. Every command that calls a model takes it |
 | `--no-semantic-batching` | Disable PBD-guided semantic batching (use size-based batching only) |
@@ -357,8 +374,8 @@ emitted text passes an output-layer check that keeps legal-statute vocabulary ou
 | `--depth` | How many files may share one discovery call, from 1 to the depth ceiling in force (4 built in; `--depth-ceiling` changes it, or `init --depth-ceiling N` saves it), or 0 to work it out from the file sizes, aiming at about two per call, which is the default. The `Depth:` line each scan prints says which of the two it was, and a number above the ceiling is refused before the scan starts, naming the range. Not available with `--multi-model` or a saved multi-model profile, which have no discovery batches |
 | `--allow-external-symlinks` | Allow symlinks pointing outside the repository (skips symlink-escape validation) |
 | `--ollama-host` | Ollama API URL (default `http://localhost:11434`) |
-| `--local-only` | Refuse to run unless the model server is on this machine (`localhost` or a loopback address), judged from its host, and refuse a model a local Ollama runs on another machine, before anything is sent; give it on every run, since it is never saved. See [PROVIDERS.md](docs/providers.md#privacy) |
-| `--parallel-batches` | How many requests a run keeps in flight. By default one at a time against a model server on this machine (`localhost` or a loopback address) and 4 against a remote endpoint; a value you give, or save with `init` (whose picker asks for one, opening on that same rule and saving a number only when you change it), holds wherever the server is. The model server serves as many at once as it has slots (Ollama's `OLLAMA_NUM_PARALLEL`, default 1) and queues the rest, so on a default server more is not faster. On a server with several slots, concurrent requests share the work and a scan is then **not byte-reproducible** run to run; one at a time is the setting at which a scan on this machine was measured repeating its discovery answers, though a model's answers are not guaranteed to repeat and a classification label can still differ. `models.json` beside each scan records the server's slots when the server runs on this machine and its log can be read. A scan run one at a time also reuses the answers of earlier scans to identical discovery requests (see "Reusing discovery answers") |
+| `--local-only` | Refuse to run unless the model server is on this machine (`localhost` or a loopback address), judged from its host, and refuse a model a local Ollama runs on another machine, before anything is sent; give it on every run, since it is never saved. It is about the model server only, so it does not stop usage reports (`DO_NOT_TRACK` does). See [PROVIDERS.md](docs/providers.md#privacy) |
+| `--parallel-batches` | How many requests a run keeps in flight. By default one at a time against a model server on this machine (`localhost` or a loopback address), 10 against OpenRouter (`open-router-requests-in-flight` changes it) and 4 against another remote endpoint; a value you give, or save with `init` (whose picker asks for one, opening on that same rule and saving a number only when you change it), holds wherever the server is. The model server serves as many at once as it has slots (Ollama's `OLLAMA_NUM_PARALLEL`, default 1) and queues the rest, so on a default server more is not faster. On a server with several slots, concurrent requests share the work and a scan is then **not byte-reproducible** run to run; one at a time is the setting at which a scan on this machine was measured repeating its discovery answers, though a model's answers are not guaranteed to repeat and a classification label can still differ. `models.json` beside each scan records the server's slots when the server runs on this machine and its log can be read. A scan run one at a time also reuses the answers of earlier scans to identical discovery requests (see "Reusing discovery answers") |
 | `--verify-cache` | Ask every discovery request again instead of reusing its stored answer, after unloading the model, and report whether each stored answer reproduced; one that did not is removed and counted, the rest of the scan asks every request again rather than reuse one, and the scan still exits 0, since a model's answers are not guaranteed to repeat. A scan in which the cache is off (see "Reusing discovery answers") checked nothing, so it exits 1 and says why |
 | `--full-history` | Fetch full git history for richer file provenance |
 | `--json` | Machine-readable `{ data, next_steps, notice }` envelope (see "Machine-readable output") |
@@ -573,19 +590,17 @@ stored scan and in an exported draft.
 
 ## What this release did not measure
 
-Four of the behaviours in this release rest on numbers that no labelled reading
-settles. Two of the four have now been read against labelled examples and
-neither reading settles its question: one came back near chance, the other
-depends on which labeller you ask. One is a capability this release does not
-have. One rests on floors that are starting values. They are named here so you
-can discount them, and each says what would settle it. A fifth paragraph says
-what the labels that do exist can and cannot stand in for, because it qualifies
-the other four.
+Several behaviours in this release rest on numbers that no labelled reading
+settles, or on a reading that came out against them. They are named here so you
+can discount them, and each says what would settle it. The first four were
+disclosed with 4.1.0 and still hold; the ones after them are new in 5.0.0. The
+last paragraph says what the labels that do exist can and cannot stand in for,
+because it qualifies the rest.
 
 **The rescue's floors are starting values, frozen.** A concept whose
 characterization scored below the minimum distinctiveness score (0.50) still
 ships when two of its technical distinctiveness, `why` and `where` reach 0.40,
-or one reaches 0.50. Those three numbers were chosen before any labelled reading
+or one reaches 0.50. Those numbers, and the count of two, were chosen before any labelled reading
 and have not moved since. A run that keeps a concept this way says so, on the
 terminal's `Coverage:` line and in the `--json` notice: the concept was kept "at
 floors not yet calibrated against labels". **A reading has since been taken, and
@@ -610,7 +625,9 @@ worth reading from the routine ones at **0.54 over 118 labelled rows**, where a
 signal carrying nothing about the two groups scores 0.50 and a perfect one
 scores 1.00. So the order did not move, and the reason changed: not that nobody
 has looked, but that somebody has. Read the top of the list as a starting point
-and not as a ranking.
+and not as a ranking. `review` now shows the short list first and the concepts
+after it; this paragraph is about the order of the concepts, and the short
+list's own order is described below.
 
 Three things that figure does not license. It is **one labeller's**: a second
 labeller scored the same rows and their figures are not a reading at all, 14
@@ -637,7 +654,7 @@ channel or a drive folder is Markdown, and so is a code repository's own
 documentation, so a concept read from one of those carries no `location.lines`
 and its `excerpt.text` is null with `why_none` `no_lines`. Nothing is wrong with
 the concept: there is no span to cite and no text to quote, and the file it names
-is where to read the passage. Reading lines from prose is being built and is not
+is where to read the passage. Reading lines from prose is planned and is not
 in this release.
 
 **The corroboration gate's floors are not settled either.** The gate holds back a
@@ -648,7 +665,44 @@ characterization model; the reading that was taken is inconclusive of that
 condition, so the floors stay as they are and are disclosed rather than
 defended. What IS measured, and is why the gate is on, is what it held on three
 recorded lists: nothing a scan ships, at a moderate floor of either 0.40 or
-0.60. Each value is yours to change.
+0.60. That reading was taken on 4.1.0's gate. The gate has changed since: what
+reaches a file no longer withholds the strong rescue, and a concept whose
+commonness score is missing or unscored is handled differently. The reading has
+not been taken again on the gate as it is now. Each value is yours to change.
+
+**The short list's order is not shown to help you read it.** The order was
+measured against the plain score order on one stored scan of hosted models, by
+how many concepts a reader goes through. Every order tried came out worse than
+the score order (138 and 263 concepts against 119), so the list ships with an
+order that takes no model call and claims nothing: with a purpose (`--intent`)
+it follows the purpose, and without one the highlights with the fewest concepts
+come first. What did hold on that scan is the grouping: about half of the
+concepts joined a highlight. Read the list as a grouping and not as a ranking. A
+second repository with labels of its own, and a reading on local models, would
+settle it.
+
+**About half the short list's sentences are not shown.** Each sentence the
+drafting model writes for a highlight is checked against the lines it cites,
+mostly by the checking model. On two runs over the same repository, 46% and 53%
+of the sentences failed those checks. A sentence that fails is never shown, and
+its highlight is shown as its concepts, by name and where they live, so the list
+stays readable and shows fewer sentences than it drafts. What would raise the
+share shown is registered and not yet measured. The stage's own limits (how many
+candidates it compares, how many rounds, how long an answer may be) are chosen
+starting values, not measured ones.
+
+**The checking model is required, and not every checker has been read.** A scan
+now refuses to start without a checking model of another maker than the one that
+drafts. The multi-model profile's default checker, `llama3.1:8b`, has not been
+read against planted errors, and a checker reached through a second provider is
+covered by tests and not yet by a live scan.
+
+**Same-mechanism groups rest on a model's reading.** Each concept names the other
+concepts that are one mechanism with it. On the third repository it was measured
+on, the two labellers agreed at a kappa of 0.391 against a bar of 0.40 set in
+advance, and at 0.417 when they were shown whole pairs. Treat a group as a
+model's proposal to read, not as a settled match. `--no-mechanism-groups` skips
+the stage.
 
 **About the labels that do exist.** Two models scored two sets of concepts drawn
 from real scans, 68 and 195, independently and blind, and their agreement is the
@@ -690,7 +744,16 @@ treat those commands as untried rather than as verified, and tell us what you
 find.
 
 **The paths that have been run end to end are the repository ones**, local and
-cloned, which is where every measured number in this release comes from.
+cloned, which is where every measured number in this release comes from. Since
+4.1.0 they have also been run on hosted models, through Anthropic and OpenAI
+directly and through OpenRouter. The release's whole smoke runs on macOS against
+a local model server; Windows and Linux are covered by tests and builds, not by
+that run.
+
+**No real licence key has been issued yet.** `activate` and `license` are
+checked against test keys only, so a key bought later is the first real one this
+release will read. A licence key that expires cannot yet be renewed by the
+program.
 
 ## Concept output and grounding state
 
@@ -869,7 +932,7 @@ does in the prompt: by default the results include `distinctive` + `borderline`
 and **hold `textbook` back when characterization also scores it below the
 minimum distinctiveness score** (the count is reported so nothing is hidden); a
 concept classified `textbook` and scored at or above that minimum ships, with
-its classification. Pass `--include-textbook` to include what is held. This is why a capable frontier model no
+its classification. `held` lists what is held, and judging a hold `wrong` releases that concept into review; `--include-textbook` keeps everything from the start of a scan. This is why a capable frontier model no
 longer returns an empty set on a thin codebase: it classifies the standard
 patterns as `textbook` rather than self-censoring to nothing.
 
@@ -977,7 +1040,9 @@ Discovery cache: 5 answer(s) reused, 1 asked, 0 answer(s) naming no concept aske
 - **The cache is off** for two-phase and `--multi-model` discovery, under
   `--record-examples` (which records every request), in each `tiers run` arm
   (whose time and answers are the measurement), and when
-  `CS_DISCOVERY_CACHE_OFF` is set. The `Discovery cache:` line says which.
+  `CS_DISCOVERY_CACHE_OFF` is set. The `Discovery cache:` line says which. That
+  setting, which each `tiers run` arm is given, also stops the short list from
+  reusing or keeping answers.
 
 ## Two-phase generation (`--two-phase`, experimental)
 
@@ -1029,15 +1094,23 @@ stay distinguishable.)
 
 ```json
 {
-  "data": { "scan_id": "...", "concepts": [ ... ], "textbook_held": 12 },
+  "data": { "scan_id": "...", "code_concepts": [ ... ], "doc_concepts": [], "textbook_held": 12 },
   "next_steps": [
     { "action": "Review the discovered concepts", "command": "concept-scanner review scan-1782",
       "args": ["review", "scan-1782"],
       "priority": "high", "reason": "Approval gates export", "timing": "soon" }
   ],
-  "notice": "12 concepts classified 'textbook' and scored below the minimum score held back (use --include-textbook to include them). Disclosures: grounding, 9 descriptions checked, 0 naming only symbols absent from the file cited; tests, 4 of 9 shipped concepts paired with tests. This run put 40 files in front of the model, and reports 9 concepts while holding back 12. Anything not listed was not assessed."
+  "notice": "12 concepts classified 'textbook' and scored below the minimum score held back (`held` lists them, and judging a hold wrong releases its concept). Disclosures: grounding, 9 descriptions checked, 0 naming only symbols absent from the file cited; tests, 4 of 9 shipped concepts paired with tests. This run put 40 files in front of the model, and reports 9 concepts while holding back 12. Anything not listed was not assessed."
 }
 ```
+
+A scan's concepts are in `code_concepts` and, on a repository that is only
+documentation, `doc_concepts`; both are written on every scan, `[]` when empty,
+and `enriched_concepts`, when present, holds the code concepts with what the
+documentation added. Read `doc_concepts` when `is_docs_only_repo` is true, else
+`enriched_concepts` when it is not empty, else `code_concepts`. The scan result
+has had no `concepts` array since its schema 4.0.0; `review --json` keeps its
+own `concepts` list.
 
 A scan's `notice` always carries that last part, the **run caveat**: how many
 files the model actually saw (and how many it never did), how many concepts the
@@ -1056,7 +1129,8 @@ file) carries `prefill`, the arguments it does have, and `fill`, each value
 still to give as its `command` shows it (`--primary-model <model>`); it is
 never run as it is, and the window opens that command's form with the rest
 filled in. A step has `args` or `prefill`, never both, and a step that points
-at a document has neither.
+at a document has neither, as has a failure's step whose `command` is the line
+that failed, shown for you to change, since run as it is it fails again.
 
 **Waiting for a scan from a script:** `concept-scanner status --wait <run-id>`
 exits with the scan's own exit code when it ends (see "Watching a scan"). A scan
@@ -1106,8 +1180,10 @@ pass whose every call failed). `2` is reserved. Every command's output
 each with a reason, so a human or an AI agent always knows what to do next,
 including when zero concepts are returned. Each is shown once: two steps that
 run the same command, in any flag order, are one, kept at the higher priority
-and in its own words. What a scan did not run is in its summary whatever the
-five leave out. A response with fewer than two steps
+and in its own words. When there are more than five, the most urgent five are
+shown and `next_steps_omitted` says how many were left out (it is absent when
+none were), as a terminal says under its steps; what a scan did not run is in
+its summary whatever the five leave out. A response with fewer than two steps
 of its own is given general ones for the command that ran (its options, and
 where to look next), never another command's.
 
@@ -1332,7 +1408,7 @@ spent on.
 Your code goes to the model you chose and nowhere else. This binary sends
 nothing about you or your scans to us.
 
-It opens exactly six kinds of connection, and the full list is in
+It opens exactly seven kinds of connection, and the full list is in
 `outbound_calls_test.go`, which fails the build if a new one is added without
 being described here:
 
@@ -1341,10 +1417,12 @@ being described here:
   reachable, checking any `think` settings you saved against what each model
   accepts, and recording what the server ran a scan with;
 - **the provider you chose**, when you run with `--provider openai-compatible`
-  on your own key, for inference, that provider's model list, and, for a server
-  on this machine, asking it the window it holds a model at (when a scan
-  reads part of a repository first, that includes excerpts of the project's
-  documents and the list of its file paths);
+  or name a provider with `--provider` (`PROVIDERS.md` lists them), on your own
+  key, for inference (on Anthropic's own API when that is the provider), that
+  provider's model list, and, for a server on this machine, asking it the
+  window it holds a model at (when a scan reads part of a repository first,
+  that includes excerpts of the project's documents and the list of its file
+  paths);
 - **GitHub's public releases page for this project**, for checking for a newer
   release: when you type `update`, and, only if you said yes to it, at most once
   a day when a scan starts. Nothing else contacts us, and nothing reports usage;
@@ -1367,7 +1445,15 @@ being described here:
   Slack channel or Discord channel you name. What it
   reads is written on this machine, and goes to a model server elsewhere only
   as "Scanning a Google Drive folder, a Slack channel or a Discord channel"
-  says: blurred, and once you have read it.
+  says: blurred, and once you have read it;
+- **the project's usage-report address**, which every release carries, or the
+  address `CS_TELEMETRY_ENDPOINT` in your environment names in its place: counts of how commands and model requests
+  went, from fixed lists, with no code, file name, path, model answer or error
+  text. Nothing is sent until the first run has shown a notice saying so where
+  a person reads it (a terminal, or a CI job's log); until then it waits on
+  this machine. A build made from source carries no address and reports
+  nothing unless you set one. `DO_NOT_TRACK` turns it off, as does a licence
+  key saved with `activate`, while it is valid.
 
 A scan of a repository's address runs `git`, which clones it from there: a
 `https://github.com/<owner>/<repo>` address with your GitHub token when you

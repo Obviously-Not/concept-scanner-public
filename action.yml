@@ -11,15 +11,15 @@ inputs:
     required: false
     default: "."
   provider:
-    description: "Inference provider (REQUIRED, no default; the Action is BYO-provider): 'ollama' (needs a self-hosted runner with Ollama) or 'openai-compatible' (a remote endpoint; the usual choice on GitHub-hosted runners, which cannot run a local LLM)."
+    description: "Inference provider (REQUIRED, no default; the Action is BYO-provider): 'ollama' (needs a self-hosted runner with Ollama), 'openai-compatible' (a remote endpoint at base-url), or a provider by name, which PROVIDERS.md lists (a remote provider is the usual choice on GitHub-hosted runners, which cannot run a local LLM)."
     required: true
     default: ""
   base-url:
-    description: "Endpoint base URL for provider=openai-compatible (the provider's /v1 URL). See PROVIDERS.md."
+    description: "Endpoint base URL: required for provider=openai-compatible (the provider's /v1 URL), and for a provider named by provider only to reach it at another address. See PROVIDERS.md."
     required: false
     default: ""
   model:
-    description: "Model string for the provider. Required for provider=openai-compatible (a remote model id)."
+    description: "Model string for the provider. Required for a remote provider (a model id in its catalog)."
     required: false
     default: ""
   ollama-host:
@@ -28,6 +28,22 @@ inputs:
     default: "http://localhost:11434"
   api-key:
     description: "API key for a remote provider. Always pass it from a repo secret (never inline the literal key). See the README for the workflow snippet."
+    required: false
+    default: ""
+  check-model:
+    description: "The checking model, which reads what the other models wrote and decides what it says. It must be made by another maker than every model that writes the scan's text, and a scan with none refuses to start, so an endpoint that serves one maker's models needs a checking provider below. Default: the grader when it is another maker's, else the first model PROVIDERS.md lists on the checking endpoint that is."
+    required: false
+    default: ""
+  check-provider:
+    description: "Provider of the checking model, when it is not the scan's: a provider by name, or 'openai-compatible' with check-base-url."
+    required: false
+    default: ""
+  check-base-url:
+    description: "Endpoint base URL of the checking provider, when it is not the scan's (its /v1 URL for an OpenAI-compatible endpoint)."
+    required: false
+    default: ""
+  check-api-key:
+    description: "API key for the checking provider. Always pass it from a repo secret. It is sent only to the checking provider, and the scan's api-key is never sent there."
     required: false
     default: ""
   extra-args:
@@ -43,5 +59,5 @@ inputs:
 # action ran the 1.3.0 image.
 runs:
   using: "docker"
-  image: "docker://ghcr.io/obviously-not/concept-scanner:v4"
+  image: "docker://ghcr.io/obviously-not/concept-scanner:v5"
   entrypoint: "/usr/local/bin/action-entrypoint.sh"
