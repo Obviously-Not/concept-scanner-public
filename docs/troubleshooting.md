@@ -1526,12 +1526,17 @@ its own), or choose another model with the option the message names.
 
 ## The API key is not being picked up (remote provider)
 
-**Symptom:** a remote scan fails to authenticate.
+**Symptom:** a remote scan fails to authenticate, or is refused before it
+starts with `no API key for <provider> at <address>`.
 
 **Cause:** the key is read from an environment variable matched to the endpoint's
 host, or else from the key saved for exactly that endpoint's host, never from a
 flag. A key in `.env.local` is not read: a file in a cloned repository must not
-be able to put its own key in front of yours.
+be able to put its own key in front of yours. With no key found, a run on the
+address of a provider this program lists (OpenRouter, OpenAI, Anthropic, Gemini)
+is refused before anything is sent, since each refuses a request without one; a
+run on any other address, which may be a server you run without keys, is sent
+with a warning.
 
 **Fix:** save it once for the endpoint you use: `concept-scanner init --with-key`
 saves it for the endpoint already saved with `init`, and `concept-scanner init
@@ -1880,8 +1885,11 @@ code that works once, within a minute, so a copied address does not open a
 second page.
 
 **"The window has stopped."** It was quit, from its own Quit, by
-`concept-scanner ui --stop`, or by restarting the computer. Open it again the
-same way you opened it.
+`concept-scanner ui --stop`, on its own once no browser tab had shown it for
+the closed-tab wait (30 seconds unless you changed `closed-tab-wait` in
+Settings), or by restarting the computer. It never quits on its own while a
+command that can change something is running. Open it again the same way you
+opened it.
 
 **Quit, or `ui --stop`, says commands are still running.** The window will not
 quit under a command that can change something: a scan, a save, a review

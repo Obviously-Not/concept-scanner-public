@@ -4,6 +4,42 @@ All notable changes to concept-scanner are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases are the
 `v*` tags in this repository.
 
+## [5.1.0] - 2026-12-07
+
+### Fixed
+
+- **A scan whose checking model's request is refused as unauthenticated says so, and names the key.** Its error
+  names the HTTP 401 and the batch, says whether the run found an API key for the endpoint or the endpoint refused
+  the one it sent, and its first step saves a key for that endpoint. It said only that the checking model did not
+  return usable classifications, and pointed at the log.
+- **On Windows, installing over an open window quits it first.** Running the setup program while Concept Scanner's
+  window was open found the program in use and asked you to close it, which you could only do from Task Manager or
+  the window's Quit. Setup now asks the window to quit before replacing it, as uninstalling already did. If the
+  window is running a scan or another command, it does not quit, and setup says so rather than end that command.
+
+### Changed
+
+- **The window quits on its own once its browser tab is closed.** Closing the tab left the program running in the
+  background, and quitting it took opening the window again to click Quit, or `ui --stop`. Once no tab has shown
+  the window for 30 seconds (`closed-tab-wait` in Settings), it quits, as its Quit button does. A reload or a tab
+  that comes back within that time keeps it, it never quits while a scan or another command that can change
+  something is running, and it keeps running until a first tab has shown it.
+- **More of the short list's sentences are shown.** The model that drafts a highlight is now asked to state only
+  what the lines it quotes show, and to let a name, a project's description or a code path decide only which
+  descriptions it chooses. Over three public repositories, 57.5% of its sentences were shown, where the prompt
+  before showed 54.4% and the same prompt with its sentences reordered showed 47.4% and 49.9%. A sentence is also
+  shorter, about 25 words where it was about 30. About four in ten sentences are still not shown.
+- **A remote run with no API key on a provider this program lists is refused before anything is sent.** On the
+  address of OpenRouter, OpenAI, Anthropic or Gemini, a run that finds no key in the environment or saved for that
+  address stops before it sends your code, says which variable or `init --with-key` gives one, and offers saving
+  it first. It warned and sent each request anyway, and every one was refused with HTTP 401. `models` says a scan
+  refuses that choice, where it said it was ready. An address the program does not list, such as a server you run
+  yourself, is still sent to without a key, with the warning.
+- **Remote prices are read again, from the remote catalog on 2026-12-07**, and the default cloud grader and the
+  larger model of its family are priced, so a remote scan's estimate includes the grader's calls. Several prices
+  moved since they were last read on 2026-07-20; the most, a discovery model's, by about 70%. `models --cloud`
+  lists each model's price.
+
 ## [5.0.1] - 2026-12-07
 
 ### Fixed
