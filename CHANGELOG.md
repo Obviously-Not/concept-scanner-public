@@ -4,6 +4,19 @@ All notable changes to concept-scanner are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases are the
 `v*` tags in this repository.
 
+## [5.1.2] - 2026-12-08
+
+### Fixed
+
+- **Usage reports are no longer held back for up to a day after a command ends on a slow network.** The report a
+  command sends as it ends has 3 seconds, and each time a slow network cut it off, the wait before the next send
+  doubled, up to 24 hours, while the waiting reports filled the queue toward its size limit, past which they are
+  dropped. A send cut off that way now keeps its reports for the next send and adds no wait.
+- **The README's example editor is one `--open` can show.** It gave vim, which runs inside a terminal, while
+  `show --open` and the window's Open in editor start the editor in the background with no terminal, so nothing
+  appeared and the command said it had opened the file. The example is now gvim, which takes the same arguments,
+  and the README and TROUBLESHOOTING say the editor must open a window of its own.
+
 ## [5.1.1] - 2026-12-08
 
 ### Fixed

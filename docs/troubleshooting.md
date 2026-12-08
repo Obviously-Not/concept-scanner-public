@@ -1352,14 +1352,15 @@ file.
 ## `show --open` does not open the file
 
 **Symptom:** `show <scan-id> <concept-id> --open` (or the window's **Open in
-editor**) says the concept "is not opened", or the button is not shown.
+editor**) says the concept "is not opened", or the button is not shown, or it
+says it opened the file and no editor appears.
 
 **Cause and fix**, by what it says:
 
 - **"has no text editor this program opens a file with unless one is saved"**:
   on Linux there is no system text editor that cannot run what it opens, so save
   one: `concept-scanner init --editor <program> --editor '{file}'` (see the
-  README's "Opening a concept's code" for VS Code, vim and JetBrains), or open
+  README's "Opening a concept's code" for VS Code, gvim and JetBrains), or open
   the link instead with `--web`.
 - **"read a repository by its URL and keeps no copy of its code"**: the scan
   cloned the repository and removed the clone; use `--web`, or scan a local
@@ -1375,6 +1376,11 @@ editor**) says the concept "is not opened", or the button is not shown.
 - **"is not a source or documentation file a scan reads"**: only the kinds of
   file a scan collects are opened, never an application or a script launcher
   (`.app`, `.command`, `.exe`).
+- **It says it opened the file, and no editor appears**: the saved editor runs
+  inside a terminal (vim, nano), and `--open` starts it in the background with
+  no terminal, so it has nowhere to show the file. Save one that opens a window
+  of its own, such as `gvim` (MacVim's `mvim` on macOS):
+  `concept-scanner init --editor gvim --editor '+{line}' --editor '{file}'`.
 
 `show` without a flag prints the path and the link, so you can open either
 yourself.

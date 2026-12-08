@@ -831,9 +831,14 @@ with `{line}`:
 
 ```bash
 concept-scanner init --editor code --editor -g --editor '{file}:{line}'
-concept-scanner init --editor vim --editor '+{line}' --editor '{file}'
+concept-scanner init --editor gvim --editor '+{line}' --editor '{file}'
 concept-scanner init --editor idea --editor --line --editor '{line}' --editor '{file}'
 ```
+
+The editor must open a window of its own. `--open` starts it in the background
+with no terminal, so an editor that runs inside a terminal (vim, nano) has
+nowhere to show the file. For vim, save its windowed form, `gvim` (MacVim's
+`mvim` on macOS), which takes the same arguments.
 
 The program is found on your `PATH` when you save it and kept as a full path;
 `init --reset editor` removes it (`init --reset all` keeps it). Only a source or
