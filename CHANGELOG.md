@@ -4,6 +4,24 @@ All notable changes to concept-scanner are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and releases are the
 `v*` tags in this repository.
 
+## [5.1.1] - 2026-12-08
+
+### Fixed
+
+- **A dialog Choose opens no longer stays running when nobody answers it.** Each Choose started a process that
+  only an answer to its dialog ended: closing the page did not, and neither did quitting the window. A dialog now
+  closes when its page is closed or the window quits, the window opens one at a time, and its Choose button waits
+  while one is open.
+- **On Windows, the dialog Choose opens has a button on the taskbar**, titled "Choose a folder" or "Choose a
+  file". On a tester's Windows PC, Choose showed no dialog. On a Windows test machine the dialog opens in front of
+  other windows, as it did before this change, so what kept it out of view on that PC is not yet known.
+- **A command the window started ends with the window, however the window ends.** A scan running in the window
+  carried on if the window crashed or was ended in Task Manager, with no window left to stop it, and kept the
+  program's files in use, so setup could not replace them. On Windows and Linux the system now ends it with the
+  window. On macOS the window's Quit and `ui --stop` still end it, as before.
+- **On macOS, the message the app shows when it cannot open its window is brought to the front**, as the folder
+  dialog is, rather than opening wherever macOS puts a background program's dialog.
+
 ## [5.1.0] - 2026-12-07
 
 ### Fixed
